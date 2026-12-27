@@ -122,30 +122,28 @@ module GraphQL
         sequential = @jobs == 1 || !Process.respond_to?(:fork)
         return paths.map { |path| process_file(path, contents.fetch(path), hierarchy) } if sequential
 
-        paths.each_slice(@jobs).flat_map do |batch|
-          workers = batch.map do |path|
-            reader, writer = IO.pipe
-            pid = Process.fork do
-              reader.close
-              Marshal.dump([true, process_file(path, contents.fetch(path), hierarchy)], writer)
-            rescue StandardError => e
-              Marshal.dump([false, [e.class.name, e.message]], writer)
-            ensure
-              writer.close
-              exit! 0
-            end
-            writer.close
-            [pid, reader]
-          end
-          workers.map do |pid, reader|
-            success, payload = Marshal.load(reader) # rubocop:disable Security/MarshalLoad -- trusted forked worker only
-            Process.wait(pid)
-            raise Error, "worker failed: #{payload.join(': ')}" unless success
-
-            payload
-          ensure
+        workers = paths.each_slice([paths.size.fdiv(@jobs).ceil, 1].max).map do |batch|
+          reader, writer = IO.pipe
+          pid = Process.fork do
             reader.close
+            Marshal.dump([true, batch.map { |path| process_file(path, contents.fetch(path), hierarchy) }], writer)
+          rescue StandardError => e
+            Marshal.dump([false, [e.class.name, e.message]], writer)
+          ensure
+            writer.close
+            exit! 0
           end
+          writer.close
+          [pid, reader]
+        end
+        workers.flat_map do |pid, reader|
+          success, payload = Marshal.load(reader) # rubocop:disable Security/MarshalLoad -- trusted forked worker only
+          Process.wait(pid)
+          raise Error, "worker failed: #{payload.join(': ')}" unless success
+
+          payload
+        ensure
+          reader.close
         end
       end
 

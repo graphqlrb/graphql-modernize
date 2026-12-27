@@ -23,6 +23,18 @@ RSpec.describe GraphQL::Modernize::Application do
     end
   end
 
+  it "shares the files among as many processes as there are jobs" do
+    Dir.mktmpdir do |dir|
+      paths = Array.new(5) { |index| File.join(dir, "type_#{index}.rb") }
+      paths.each { |path| File.write(path, "x = 1\n") }
+      config = GraphQL::Modernize::Config.new(root: dir)
+      allow(Process).to receive(:fork).and_call_original
+      result = described_class.new(config: config, rules: [], jobs: 2).run(paths)
+      expect(result.files.map { |file| file.source_file.path }).to eq(paths)
+      expect(Process).to have_received(:fork).at_most(:twice)
+    end
+  end
+
   it "does not treat source encoding normalization as a rewrite" do
     Dir.mktmpdir do |root|
       path = File.join(root, "type.rb")

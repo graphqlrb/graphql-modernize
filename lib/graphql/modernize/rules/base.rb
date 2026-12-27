@@ -44,7 +44,7 @@ module GraphQL
 
         def visit(node)
           self.class.patterns.each do |pattern|
-            next unless pattern.node_type == Astel::NodeType.from_class_name(node.class.name.split("::").last)
+            next unless pattern.node_type == node.type
 
             captures = pattern.compiled.match(node)
             send(pattern.handler, node, captures) if captures
