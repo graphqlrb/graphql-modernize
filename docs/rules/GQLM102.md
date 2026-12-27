@@ -3,8 +3,12 @@
 Safety: unsafe. With `--unsafe`, a self-contained three-argument lambda is
 moved to an instance resolver method and legacy `obj` / `ctx` references become
 `object` / `context`. The generated method accepts and ignores extra keyword
-arguments, matching a legacy proc that did not read `args`. Captured locals,
-`args`, nested blocks, bare calls,
+arguments, matching a legacy proc that did not read `args`. A proc that reads
+arguments as `args[:id]` or `args["id"]` becomes a method with `**args`. Only
+lowercase keys without underscores are converted: legacy `args` used the GraphQL
+name (`args[:userId]`), while a method receives the Ruby name (`args[:user_id]`).
+Other uses of `args`, literal keys read from other values than `args` and `ctx`,
+string literals that span lines, captured locals, nested blocks, bare calls,
 dynamic field names, and method-name collisions are reported as manual because
 an automatic rewrite could change their meaning. Static declarations made with
 `attr`, `alias`, or `define_method` also count as existing methods. Duplicate

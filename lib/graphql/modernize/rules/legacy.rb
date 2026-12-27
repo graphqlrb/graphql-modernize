@@ -60,7 +60,9 @@ module GraphQL
           @generated_method_names[method_name] = true
 
           body = resolver_body(lambda_node)
-          method_source = "def #{method_name}(**)\n#{indent_body(body)}\nend"
+          args = lambda_node.parameters.parameters.requireds[1].name
+          args = nil unless reads_of(descendants(lambda_node.body), args).any?
+          method_source = "def #{method_name}(**#{args})\n#{indent_body(body)}\nend"
           add_offense(argument.location, message: "Move `resolve:` to the `#{method_name}` method") do |rw|
             rw.remove_keyword_argument(node, :resolve)
             rw.insert_into_body(context_for(node).class_node, method_source, position: :before_private)
@@ -107,10 +109,51 @@ module GraphQL
             (child.is_a?(Prism::LocalVariableTargetNode) || child.class.name.end_with?("WriteNode"))
           end
           return false if nodes.grep(Prism::LocalVariableReadNode).any? { |read| read.depth.positive? }
-          return false if nodes.grep(Prism::LocalVariableReadNode).any? { |read| read.name == names[1] }
+          return false if nodes.any? { |child| indentation_sensitive?(child) }
+          return false unless convertible_args?(nodes, names)
           return false if nodes.grep(Prism::CallNode).any? { |call| call.receiver.nil? }
 
           true
+        end
+
+        def indentation_sensitive?(node)
+          return false unless node.is_a?(Prism::StringNode) || node.is_a?(Prism::InterpolatedStringNode)
+
+          opening = node.opening
+          return false unless opening
+
+          opening.start_with?("<<") ? !opening.start_with?("<<~") : node.location.start_line != node.location.end_line
+        end
+
+        # Legacy args used the GraphQL name ("itemName") as the key, and keywords use the Ruby name (:item_name).
+        def convertible_args?(nodes, names)
+          reads = reads_of(nodes, names[1])
+          return true if reads.empty?
+          return false if names.count(names[1]) > 1 || %i[object context].include?(names[1])
+          return false unless args_keys(nodes, names[1]).length == reads.length
+
+          nodes.grep(Prism::CallNode).none? do |call|
+            call.name == :[] && literal_key(call) && reads_of([call.receiver], *names.values_at(1, 2)).none?
+          end
+        end
+
+        def args_keys(nodes, name)
+          nodes.grep(Prism::CallNode).filter_map do |call|
+            next unless call.name == :[] && reads_of([call.receiver], name).any?
+
+            key = literal_key(call)
+            key if key&.unescaped&.match?(/\A[a-z][a-z0-9]*\z/)
+          end
+        end
+
+        def literal_key(call)
+          arguments = call.arguments&.arguments
+          key = arguments.first if arguments&.one?
+          key if key.is_a?(Prism::SymbolNode) || key.is_a?(Prism::StringNode)
+        end
+
+        def reads_of(nodes, *names)
+          nodes.grep(Prism::LocalVariableReadNode).select { |read| names.include?(read.name) }
         end
 
         def body_boundaries_are_whitespace?(lambda_node)
@@ -123,18 +166,23 @@ module GraphQL
         end
 
         def resolver_body(lambda_node)
-          body = lambda_node.body.location.slice.dup
+          location = lambda_node.body.location
+          body = location.slice.dup
           parameters = lambda_node.parameters.parameters.requireds.map(&:name)
-          replacements = descendants(lambda_node.body).grep(Prism::LocalVariableReadNode).filter_map do |read|
+          nodes = descendants(lambda_node.body)
+          replacements = nodes.grep(Prism::LocalVariableReadNode).filter_map do |read|
             replacement = "object" if read.name == parameters[0]
             replacement ||= "context" if read.name == parameters[2]
             next unless replacement
 
-            [read.location.start_offset - lambda_node.body.location.start_offset,
-             read.location.end_offset - lambda_node.body.location.start_offset, replacement]
+            [read.location, replacement]
           end
-          replacements.sort_by(&:first).reverse_each { |from, to, replacement| body.bytesplice(from...to, replacement) }
-          rewriter.dedent(body)
+          replacements += args_keys(nodes, parameters[1]).map { |key| [key.location, ":#{key.unescaped}"] }
+          replacements.sort_by { |at, _| -at.start_offset }.each do |at, replacement|
+            body.bytesplice((at.start_offset - location.start_offset)...(at.end_offset - location.start_offset),
+                            replacement)
+          end
+          rewriter.dedent(location.start_line_slice[/\A[ \t]*\z/].to_s + body)
         end
 
         def indent_body(body)

@@ -87,6 +87,44 @@ RSpec.describe "advanced migration rules" do
     expect_correction(GraphQL::Modernize::Rules::ResolveFieldOption, before, after, config: config)
   end
 
+  it "passes on arguments whose legacy key equals the Ruby name" do
+    config = GraphQL::Modernize::Config.new(apply_unsafe: true)
+    before = <<~'RUBY'
+      class QueryType < Types::BaseObject
+        field :user, UserType, resolve: ->(_obj, args, ctx) { User.find(args[:id], ctx["viewer"]) } do
+          argument :id, ID
+        end
+        field :label, String, resolve: ->(obj, params, _ctx) do
+          size = params["size"]
+
+          if size
+            "#{obj.name} #{size} #{params[:unit]}"
+          end
+        end
+      end
+    RUBY
+    after = <<~'RUBY'
+      class QueryType < Types::BaseObject
+        field :user, UserType do
+          argument :id, ID
+        end
+        field :label, String
+        def user(**args)
+          User.find(args[:id], context["viewer"])
+        end
+        def label(**params)
+          size = params[:size]
+
+          if size
+            "#{object.name} #{size} #{params[:unit]}"
+          end
+        end
+      end
+    RUBY
+
+    expect_correction(GraphQL::Modernize::Rules::ResolveFieldOption, before, after, config: config)
+  end
+
   it "downgrades resolve forms that cannot be converted without changing semantics" do
     detected = [
       "resolve: -> { 1 }",
@@ -98,7 +136,14 @@ RSpec.describe "advanced migration rules" do
       "resolve: ->(_object, _arguments, _context) { external }",
       "resolve: -> do\n      1\n    end",
       "resolve: ->(object, **) { object }",
-      "resolve: ->(obj, args, ctx) { args[:id] }",
+      "resolve: ->(obj, args, ctx) { args[:userId] }",
+      "resolve: ->(obj, args, ctx) { args[:user_id] }",
+      "resolve: ->(obj, args, ctx) { args[obj.key] }",
+      "resolve: ->(obj, args, ctx) { args.to_h }",
+      "resolve: ->(obj, args, ctx) { args[:input][:name] }",
+      "resolve: ->(obj, args, ctx) { input = args[:input]; input['userId'] }",
+      "resolve: ->(obj, object, ctx) { object[:id] }",
+      "resolve: ->(obj, _args, ctx) {\n      obj.name + \"a\n        b\"\n    }",
       "resolve: ->(obj, args, ctx) { helper(obj) }",
       "resolve: ->(obj, args, ctx) { obj.items.map { |item| item.id } }",
       "resolve: ->(obj, args, ctx) { obj = obj.parent; obj.name }",
