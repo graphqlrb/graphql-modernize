@@ -29,6 +29,9 @@ module GraphQL
 
         def on_match(node, _captures)
           return unless inside?(node, :schema)
+          return if hierarchy.calls_for(context_for(node).class_name).any? do |call|
+            call.direct && call.name == :default_page_size
+          end
 
           add_offense(node.location, message: "Review the split into `default_page_size` and `max_page_size`")
         end

@@ -475,6 +475,25 @@ RSpec.describe "advanced migration rules" do
     end
   end
 
+  it "reports rescue_from only for projects older than GraphQL-Ruby 2.0" do
+    code = "class AppSchema < GraphQL::Schema\n  rescue_from(KeyError) { \"Not found\" }\nend\n"
+    counts = [nil, "1.13.0", "2.0.0", "2.6.17"].map do |version|
+      config = GraphQL::Modernize::Config.new(from_version: version, target_version: "2.6.17")
+      run_rule(GraphQL::Modernize::Rules::RescueFrom, code, config: config).first.length
+    end
+
+    expect(counts).to eq([1, 1, 0, 0])
+  end
+
+  it "accepts default_max_page_size next to default_page_size" do
+    counts = ["", "  default_page_size 25\n"].map do |setting|
+      code = "class AppSchema < GraphQL::Schema\n  default_max_page_size 100\n#{setting}end\n"
+      run_rule(GraphQL::Modernize::Rules::DefaultMaxPageSize, code).first.length
+    end
+
+    expect(counts).to eq([1, 0])
+  end
+
   it "recognizes method-based schema migration configurations" do
     code = <<~RUBY
       class AppSchema < GraphQL::Schema

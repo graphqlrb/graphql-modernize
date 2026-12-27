@@ -11,6 +11,9 @@
 - GQLM103 leaves functions that define `call` or `initialize` for manual
   migration. Changing only the superclass left a `call` that never runs, and
   nothing reported it afterwards.
+- GQLM309 says what changed about `rescue_from` and reports nothing for projects
+  that already use GraphQL-Ruby 2.0 or later. GQLM502 accepts schemas that set
+  `default_page_size`. Neither offense could be resolved before.
 - GQLM402 keeps `null: true` on fields with `resolver:`, `mutation:` or
   `subscription:`. Removing it made the field non-null if the class was.
 

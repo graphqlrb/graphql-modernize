@@ -182,14 +182,16 @@ module GraphQL
       end
 
       class RescueFrom < Base
-        rule id: "GQLM309", safety: :manual, summary: "Review rescue_from placement and handler signatures",
+        rule id: "GQLM309", safety: :manual, summary: "Review what rescue_from handlers return",
              docs: "docs/rules/GQLM309.md"
         node_pattern :call_node, "(call_node receiver: nil name: :rescue_from)"
 
         def on_match(node, _captures)
           return unless inside?(node, :schema)
+          return if config.from_version && Gem::Version.new(config.from_version) >= Gem::Version.new("2.0.0")
 
-          add_offense(node.location, message: "Review `rescue_from` placement and its handler signature")
+          add_offense(node.location, message: "Review what this `rescue_from` handler returns; a string becomes " \
+                                              "the value of the field, not an error message")
         end
       end
 
