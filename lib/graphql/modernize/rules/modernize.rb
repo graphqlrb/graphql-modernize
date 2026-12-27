@@ -35,6 +35,8 @@ module GraphQL
       end
 
       class RedundantNullTrue < Base
+        RESOLVER_OPTIONS = %i[resolver mutation subscription].freeze
+
         rule id: "GQLM402", safety: :safe, summary: "Remove the default `null: true` option",
              since: "1.13.0", docs: "docs/rules/GQLM402.md", default_enabled: false
         node_pattern :call_node, "(call_node receiver: nil name: :field)"
@@ -57,6 +59,10 @@ module GraphQL
           if dynamic_keyword_arguments?(node)
             return add_offense(argument.location, safety: :manual,
                                                   message: "Review `**` expansion and resolve `null: true` manually")
+          end
+          if RESOLVER_OPTIONS.any? { |name| keyword_arguments(node, name).any? }
+            message = "Keep `null: true` if the resolver class is non-null, because it overrides the class"
+            return add_offense(argument.location, safety: :manual, message: message)
           end
 
           add_offense(argument.location, message: "Remove the default `null: true` option") do |rw|

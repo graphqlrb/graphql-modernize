@@ -151,6 +151,22 @@ RSpec.describe "safe migration rules" do
     end
   end
 
+  it "keeps null: true where it may override a resolver class" do
+    code = <<~RUBY
+      class MutationType < Types::BaseObject
+        field :find, resolver: Resolvers::Find, null: true
+        field :create, mutation: Mutations::Create, null: true
+        field :created, null: true, subscription: Subscriptions::Created
+      end
+    RUBY
+    config = GraphQL::Modernize::Config.new(root: "/", rules: { "GQLM402" => { "enabled" => true } })
+
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::RedundantNullTrue, code, config: config)
+
+    expect(offenses.map(&:safety)).to eq(%i[manual manual manual])
+    expect(rewriter.rewrite).to eq(code)
+  end
+
   it "does not rewrite DSL-shaped calls inside executable scopes" do
     code = <<~RUBY
       class UserType < Types::BaseObject
