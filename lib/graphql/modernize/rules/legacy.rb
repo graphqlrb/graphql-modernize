@@ -20,7 +20,7 @@ module GraphQL
       end
 
       class ResolveFieldOption < Base
-        RESERVED_METHOD_NAMES = %i[context initialize object].freeze
+        RESERVED_METHOD_NAMES = (%i[context initialize object raw_value] + Object.instance_methods).freeze
         UNSUPPORTED_NODES = [
           Prism::BlockNode, Prism::LambdaNode, Prism::DefNode, Prism::ClassNode, Prism::ModuleNode,
           Prism::SelfNode, Prism::InstanceVariableReadNode, Prism::InstanceVariableWriteNode,
@@ -48,6 +48,11 @@ module GraphQL
 
           method_name = field_method_name(node)
           lambda_node = argument.value
+          if RESERVED_METHOD_NAMES.include?(method_name&.to_sym)
+            return add_offense(argument.location, safety: :manual,
+                                                  message: "A `#{method_name}` method would replace a built-in one; " \
+                                                           "name another with `resolver_method:`")
+          end
           unless convertible?(node, lambda_node, method_name)
             return add_offense(argument.location, safety: :manual,
                                                   message: "Move `resolve:` logic to a resolver method manually")
@@ -87,7 +92,7 @@ module GraphQL
           name = case field_name
                  when Prism::SymbolNode, Prism::StringNode then field_name.unescaped
                  end
-          name if name&.match?(/\A[a-z_]\w*[!?]?\z/) && !RESERVED_METHOD_NAMES.include?(name.to_sym)
+          name if name&.match?(/\A[a-z_]\w*[!?]?\z/)
         end
 
         def convertible?(field, lambda_node, method_name)

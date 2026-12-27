@@ -13,4 +13,7 @@ dynamic field names, and method-name collisions are reported as manual because
 an automatic rewrite could change their meaning. Static declarations made with
 `attr`, `alias`, or `define_method` also count as existing methods. Duplicate
 `resolve:` options and calls containing dynamic keyword expansion (`**options`)
-are also left unchanged for manual resolution.
+are also left unchanged for manual resolution. So are fields named after a
+built-in method, such as `class` or `hash`: a method of that name would replace
+it, and `def class` breaks every field of the type. Move their logic to a method
+of another name and pass it as `resolver_method:`.

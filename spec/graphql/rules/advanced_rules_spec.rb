@@ -220,7 +220,7 @@ RSpec.describe "advanced migration rules" do
       expect(rewriter.rewrite).to eq(code)
     end
 
-    %i[object context initialize].each do |field_name|
+    %i[object context initialize raw_value class hash method].each do |field_name|
       code = "class UserType < Types::BaseObject\n  field :#{field_name}, String, " \
              "resolve: ->(obj, _args, _ctx) { obj.public_send(:#{field_name}) }\nend\n"
       offenses, rewriter = run_rule(GraphQL::Modernize::Rules::ResolveFieldOption, code)
