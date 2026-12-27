@@ -30,14 +30,34 @@ module GraphQL
       end
 
       class RelayNodeField < Base
-        rule id: "GQLM203", safety: :unsafe, summary: "Migrate Relay::Node.field to the Relay node interface",
+        HELPERS = { field: "HasNodeField", plural_field: "HasNodesField" }.freeze
+        FIELDS = { NodeField: "HasNodeField", NodesField: "HasNodesField" }.freeze
+
+        rule id: "GQLM203", safety: :unsafe, summary: "Include HasNodeField instead of the shared Relay node fields",
              removed_in: "2.0.0", docs: "docs/rules/GQLM203.md"
-        node_pattern :call_node, "(call_node name: :field)"
+        node_pattern :call_node, "(call_node)"
+        node_pattern :constant_path_node, "(constant_path_node)", handler: :on_constant
 
         def on_match(node, _captures)
-          return unless constant_source(node.receiver) == "GraphQL::Relay::Node"
+          return unless HELPERS.key?(node.name) && constant_source(node.receiver) == "GraphQL::Relay::Node"
 
-          add_offense(node.location, message: "Migrate to `implements GraphQL::Types::Relay::Node`")
+          add_offense(node.location, message: "Include `GraphQL::Types::Relay::#{HELPERS[node.name]}` in the query")
+        end
+
+        def on_constant(node, _captures)
+          return unless FIELDS.key?(node.name) && constant_source(node.parent) == "GraphQL::Types::Relay"
+
+          replacement = "GraphQL::Types::Relay::#{FIELDS[node.name]}"
+          call = @context.argument_call(node)
+          unless call && call.name == :add_field && !call.receiver && !call.block && call.arguments.arguments.one?
+            return add_offense(node.location, safety: :manual,
+                                              message: "Include `#{replacement}` instead of this shared field")
+          end
+
+          add_offense(call.location, message: "Replace with `include #{replacement}`") do |rw|
+            rw.replace(call.message_loc, "include")
+            replace_constant(rw, node, replacement)
+          end
         end
       end
 

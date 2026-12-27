@@ -36,6 +36,29 @@ RSpec.describe "advanced migration rules" do
     end
   end
 
+  it "includes the modules that replace the shared Relay node fields" do
+    code = <<~RUBY
+      class QueryType < Types::BaseObject
+        add_field(GraphQL::Types::Relay::NodeField)
+        add_field ::GraphQL::Types::Relay::NodesField
+        field :item, field: GraphQL::Types::Relay::NodeField
+        field :nodes, field: GraphQL::Relay::Node.plural_field
+      end
+    RUBY
+    config = GraphQL::Modernize::Config.new(apply_unsafe: true)
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::RelayNodeField, code, config: config)
+
+    expect(offenses.map(&:safety)).to eq(%i[unsafe unsafe manual unsafe])
+    expect(rewriter.rewrite(validate: :parse)).to eq(<<~RUBY)
+      class QueryType < Types::BaseObject
+        include(GraphQL::Types::Relay::HasNodeField)
+        include ::GraphQL::Types::Relay::HasNodesField
+        field :item, field: GraphQL::Types::Relay::NodeField
+        field :nodes, field: GraphQL::Relay::Node.plural_field
+      end
+    RUBY
+  end
+
   it "detects manual legacy migrations without editing" do
     cases = {
       GraphQL::Modernize::Rules::DefineDsl => "UserType = GraphQL::ObjectType.define do\nend\n",
