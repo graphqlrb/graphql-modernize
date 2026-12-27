@@ -189,9 +189,19 @@ module GraphQL
         def on_match(node, _captures)
           return unless inside?(node, :schema)
           return if config.from_version && Gem::Version.new(config.from_version) >= Gem::Version.new("2.0.0")
+          return if raises?(node.block)
 
           add_offense(node.location, message: "Review what this `rescue_from` handler returns; a string becomes " \
                                               "the value of the field, not an error message")
+        end
+
+        private
+
+        def raises?(block)
+          return false unless block.is_a?(Prism::BlockNode) && block.body.is_a?(Prism::StatementsNode)
+
+          last = block.body.body.last
+          last.is_a?(Prism::CallNode) && last.name == :raise && last.receiver.nil?
         end
       end
 

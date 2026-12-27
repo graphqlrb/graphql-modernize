@@ -11,5 +11,6 @@ rescue_from(ActiveRecord::RecordNotFound) do
 end
 ```
 
-The rule reports nothing when `from_version`, which defaults to the version in
+The rule skips handlers that end with `raise`. It reports nothing when
+`from_version`, which defaults to the version in
 `Gemfile.lock`, is 2.0.0 or later.

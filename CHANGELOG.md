@@ -21,7 +21,8 @@
   subclass, for manual migration. Changing only the superclass left a `call` that never runs, and
   nothing reported it afterwards.
 - GQLM309 says what changed about `rescue_from` and reports nothing for projects
-  that already use GraphQL-Ruby 2.0 or later. GQLM502 accepts schemas that set
+  that already use GraphQL-Ruby 2.0 or later, or for handlers that end with
+  `raise`. GQLM502 accepts schemas that set
   `default_page_size`. Neither offense could be resolved before.
 - GQLM311, GQLM312 and GQLM313 report schemas without a policy for conflicting
   return types, conflicting fields and invalid variable usages. GraphQL-Ruby 2.5.3

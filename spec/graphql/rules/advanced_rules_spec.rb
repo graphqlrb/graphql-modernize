@@ -534,6 +534,17 @@ RSpec.describe "advanced migration rules" do
     expect(counts).to eq([1, 1, 0, 0])
   end
 
+  it "accepts rescue_from handlers that end with raise" do
+    counts = ["{ raise GraphQL::ExecutionError, 'x' }", "do |error|\n    log(error)\n    raise Failed\n  end",
+              "{ 'x' }", "{ raise Failed if strict?\n 'x' }", "{ api.raise 'x' }", "{}", "{ raise if strict? }",
+              "do\n    raise Failed\n  ensure\n    log\n  end"].map do |handler|
+      code = "class AppSchema < GraphQL::Schema\n  rescue_from(StandardError) #{handler}\nend\n"
+      run_rule(GraphQL::Modernize::Rules::RescueFrom, code).first.length
+    end
+
+    expect(counts).to eq([0, 0, 1, 1, 1, 1, 1, 1])
+  end
+
   it "accepts default_max_page_size next to default_page_size" do
     counts = ["", "  default_page_size 25\n"].map do |setting|
       code = "class AppSchema < GraphQL::Schema\n  default_max_page_size 100\n#{setting}end\n"
