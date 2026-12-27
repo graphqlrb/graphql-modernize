@@ -78,6 +78,30 @@ RSpec.describe "safe migration rules" do
     expect(rewritten).to include("audit(types.String)", "LEGACY_TYPE = types.Int")
   end
 
+  it "replaces the scalar constants that were removed" do
+    code = <<~RUBY
+      class UserType < Types::BaseObject
+        field :name, GraphQL::STRING_TYPE, null: false
+        field :scores, [::GraphQL::INT_TYPE], null: true
+        field :ratio, !GraphQL::FLOAT_TYPE
+        LEGACY = GraphQL::ID_TYPE
+        OTHER = Legacy::GraphQL::ID_TYPE
+      end
+    RUBY
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::ScalarConstant, code)
+
+    expect(offenses.map(&:safety)).to eq(%i[safe safe manual safe])
+    expect(rewriter.rewrite(validate: :parse)).to eq(<<~RUBY)
+      class UserType < Types::BaseObject
+        field :name, GraphQL::Types::String, null: false
+        field :scores, [::GraphQL::Types::Int], null: true
+        field :ratio, !GraphQL::FLOAT_TYPE
+        LEGACY = GraphQL::Types::ID
+        OTHER = Legacy::GraphQL::ID_TYPE
+      end
+    RUBY
+  end
+
   it "renames property without changing formatting" do
     expect_correction(
       GraphQL::Modernize::Rules::PropertyOption,

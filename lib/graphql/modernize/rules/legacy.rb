@@ -250,6 +250,34 @@ module GraphQL
         end
       end
 
+      class ScalarConstant < Base
+        REPLACEMENTS = {
+          BOOLEAN_TYPE: "GraphQL::Types::Boolean",
+          FLOAT_TYPE: "GraphQL::Types::Float",
+          ID_TYPE: "GraphQL::Types::ID",
+          INT_TYPE: "GraphQL::Types::Int",
+          STRING_TYPE: "GraphQL::Types::String"
+        }.freeze
+
+        rule id: "GQLM109", safety: :safe, summary: "Replace scalar constants such as GraphQL::STRING_TYPE",
+             removed_in: "2.0.0", docs: "docs/rules/GQLM109.md"
+        node_pattern :constant_path_node, "(constant_path_node)"
+
+        def on_match(node, _captures)
+          replacement = REPLACEMENTS[node.name]
+          return unless replacement && constant_source(node.parent) == "GraphQL"
+
+          if @context.call_receiver?(node)
+            return add_offense(node.location, safety: :manual,
+                                              message: "Replace this call on `GraphQL::#{node.name}` manually")
+          end
+
+          add_offense(node.location, message: "Replace `GraphQL::#{node.name}` with `#{replacement}`") do |rw|
+            replace_constant(rw, node, replacement)
+          end
+        end
+      end
+
       class TypesShortcut < Base
         TYPE_DSL_CALLS = %i[argument field input_field type].freeze
         REPLACEMENTS = {

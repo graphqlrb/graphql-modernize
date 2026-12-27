@@ -5,6 +5,9 @@
 - Start one process per job instead of one per file, and stop converting class
   names for each node and rule. A project with 4,243 Ruby files takes 5 seconds
   instead of 173 with the default number of jobs on a machine with 12 cores.
+- GQLM109 replaces `GraphQL::STRING_TYPE` and the other scalar constants that
+  GraphQL-Ruby 2.0 removed with `GraphQL::Types::String` and the like. Nothing
+  reported them before.
 - GQLM102 converts procs that read arguments such as `args[:id]`, keeps the
   indentation of bodies with several lines, and leaves string literals that span
   lines for manual migration instead of changing their content.
