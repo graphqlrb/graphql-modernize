@@ -39,6 +39,27 @@ RSpec.describe "advanced migration rules" do
     end
   end
 
+  it "reports other constants that were removed" do
+    code = <<~RUBY
+      class KeysetConnection < GraphQL::Relay::BaseConnection
+      end
+      UserType = GraphQL::ObjectType.define {}
+      value.is_a?(::GraphQL::Execution::Execute::Skip)
+      GraphQL::Define::DefinedObjectProxy
+      GraphQL::Schema::Argument
+      Other::GraphQL::ObjectType
+    RUBY
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::RemovedConstant, code)
+
+    removed = "was removed in GraphQL-Ruby 2.0"
+    expect(offenses.map(&:message)).to eq(
+      ["`GraphQL::Relay::BaseConnection` #{removed}; `GraphQL::Pagination::Connection` takes its place",
+       "`GraphQL::Execution::Execute::Skip` #{removed}; `GraphQL::Execution::Skip` takes its place",
+       "`GraphQL::Define` #{removed}"]
+    )
+    expect(rewriter.rewrite).to eq(code)
+  end
+
   it "includes the modules that replace the shared Relay node fields" do
     code = <<~RUBY
       class QueryType < Types::BaseObject

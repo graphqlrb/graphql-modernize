@@ -8,6 +8,8 @@
 - GQLM109 replaces `GraphQL::STRING_TYPE` and the other scalar constants that
   GraphQL-Ruby 2.0 removed with `GraphQL::Types::String` and the like. Nothing
   reported them before.
+- GQLM110 reports the other constants that GraphQL-Ruby 2.0 removed, such as
+  `GraphQL::Relay::BaseConnection`, and names what takes their place.
 - GQLM203 replaces `add_field(GraphQL::Types::Relay::NodeField)` with
   `include GraphQL::Types::Relay::HasNodeField`, which nothing reported before,
   and recommends that module for `GraphQL::Relay::Node.field` too.

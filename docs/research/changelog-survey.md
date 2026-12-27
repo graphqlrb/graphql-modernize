@@ -16,6 +16,7 @@ the historical official upgrader, rubocop-graphql's cop list, and astel 0.2.0.
 | GQLM107 `field:` / `function:` | removed 2.0.1 | yes | remove option | safe |
 | GQLM108 `GraphQL::Query::Arguments` | removed 2.0 | yes | guidance only | manual |
 | GQLM109 `GraphQL::STRING_TYPE` | removed 2.0 | yes | constant replacement | safe |
+| GQLM110 legacy runtime constants | removed 2.0 | yes | guidance only | manual |
 | GQLM201 Relay mutation | class API migration | yes | superclass replacement | unsafe |
 | GQLM205 load failure error | renamed 1.9.4 | yes | constant replacement | safe |
 | GQLM301 Interpreter plugin | default since 1.12 | yes | remove line | safe |

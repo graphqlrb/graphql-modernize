@@ -8,10 +8,12 @@ module GraphQL
              since: "1.10.0", removed_in: "2.0.0", docs: "docs/rules/GQLM101.md"
         node_pattern :call_node, "(call_node name: :define)"
 
+        def self.legacy_receiver?(node)
+          node&.slice&.match?(/\A(?:::)?GraphQL::(?:(?:Object|InputObject|Interface|Enum|Scalar|Union)Type|Relay::Mutation)\z/)
+        end
+
         def on_match(node, _captures)
-          receiver = constant_source(node.receiver)
-          return unless receiver&.match?(/\AGraphQL::(?:Object|InputObject|Interface|Enum|Scalar|Union)Type\z/) ||
-                        receiver == "GraphQL::Relay::Mutation"
+          return unless self.class.legacy_receiver?(node.receiver)
 
           add_offense(node.message_loc, message: "Migrate the `.define` DSL to the class-based API manually")
         end
@@ -278,6 +280,71 @@ module GraphQL
             replace_constant(rw, node, replacement)
           end
         end
+      end
+
+      class RemovedConstant < Base
+        REPLACEMENTS = {
+          "Analysis::ReducerState" => nil,
+          "Argument" => "Schema::Argument",
+          "BaseType" => nil,
+          "Define" => nil,
+          "Directive" => "Schema::Directive",
+          "EnumType" => "Schema::Enum",
+          "Execution::Execute" => nil,
+          "Execution::Execute::Skip" => "Execution::Skip",
+          "Execution::Instrumentation" => nil,
+          "Field" => "Schema::Field",
+          "InputObjectType" => "Schema::InputObject",
+          "InterfaceType" => "Schema::Interface",
+          "InternalRepresentation" => "Execution::Lookahead",
+          "ListType" => "Schema::List",
+          "NonNullType" => "Schema::NonNull",
+          "ObjectType" => "Schema::Object",
+          "Query::Context::FieldResolutionContext" => "Query::Context",
+          "Query::SerialExecution" => nil,
+          "Relay::ArrayConnection" => "Pagination::ArrayConnection",
+          "Relay::BaseConnection" => "Pagination::Connection",
+          "Relay::ConnectionInstrumentation" => nil,
+          "Relay::ConnectionResolve" => nil,
+          "Relay::Edge" => "Pagination::Connection::Edge",
+          "Relay::EdgeType" => "Types::Relay::BaseEdge",
+          "Relay::EdgesInstrumentation" => nil,
+          "Relay::GlobalIdResolve" => nil,
+          "Relay::MongoRelationConnection" => "Pagination::MongoidRelationConnection",
+          "Relay::PageInfo" => "Types::Relay::PageInfo",
+          "Relay::RelationConnection" => "Pagination::ActiveRecordRelationConnection",
+          "ScalarType" => "Schema::Scalar",
+          "Schema::CatchallMiddleware" => nil,
+          "Schema::MiddlewareChain" => nil,
+          "Schema::RescueMiddleware" => nil,
+          "Schema::TimeoutMiddleware" => "Schema::Timeout",
+          "UnionType" => "Schema::Union"
+        }.freeze
+
+        rule id: "GQLM110", safety: :manual, summary: "Migrate constants that were removed with the legacy runtime",
+             removed_in: "2.0.0", docs: "docs/rules/GQLM110.md"
+        node_pattern :constant_path_node, "(constant_path_node)"
+        node_pattern :call_node, "(call_node name: :define)", handler: :on_define
+
+        # GQLM101 reports these. The receiver is visited after the call.
+        def on_define(node, _captures)
+          reported[node.receiver] = true if DefineDsl.legacy_receiver?(node.receiver)
+        end
+
+        def on_match(node, _captures)
+          source = constant_source(node)
+          name = source.delete_prefix("GraphQL::")
+          return if name == source || !REPLACEMENTS.key?(name) || reported.key?(node)
+
+          reported[node.parent] = true
+          replacement = REPLACEMENTS[name]
+          hint = replacement ? "; `GraphQL::#{replacement}` takes its place" : ""
+          add_offense(node.location, message: "`#{source}` was removed in GraphQL-Ruby 2.0#{hint}")
+        end
+
+        private
+
+        def reported = @reported ||= {}.compare_by_identity
       end
 
       class TypesShortcut < Base

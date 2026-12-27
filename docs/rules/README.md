@@ -11,6 +11,7 @@
 | [GQLM107](GQLM107.md) | safe | removed field options |
 | [GQLM108](GQLM108.md) | manual | `Query::Arguments` |
 | [GQLM109](GQLM109.md) | safe | `GraphQL::STRING_TYPE` and other scalar constants |
+| [GQLM110](GQLM110.md) | manual | other constants removed in 2.0 |
 | [GQLM201](GQLM201.md) | unsafe | Relay mutation |
 | [GQLM202](GQLM202.md) | manual | connection type factory |
 | [GQLM203](GQLM203.md) | unsafe | Relay node field |
