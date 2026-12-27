@@ -202,8 +202,23 @@ module GraphQL
         def on_match(node, _captures)
           return unless constant_source(node.superclass) == "GraphQL::Function"
 
+          if defines_function?(node)
+            return add_offense(node.superclass.location, safety: :manual,
+                                                         message: "Migrate `GraphQL::Function` manually: " \
+                                                                  "a Resolver runs `resolve(**args)`, not `call`")
+          end
+
           add_offense(node.superclass.location, message: "Migrate `GraphQL::Function` to Resolver") do |rw|
             replace_constant(rw, node.superclass, "GraphQL::Schema::Resolver")
+          end
+        end
+
+        private
+
+        # A Resolver never calls `call`, and GraphQL-Ruby passes other arguments to its `initialize`.
+        def defines_function?(node)
+          node.body.is_a?(Prism::StatementsNode) && node.body.body.any? do |statement|
+            statement.is_a?(Prism::DefNode) && statement.receiver.nil? && %i[call initialize].include?(statement.name)
           end
         end
       end
