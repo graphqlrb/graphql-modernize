@@ -28,6 +28,11 @@ module GraphQL
                                                   message: "Review `**` before removing `required: true` manually")
           end
 
+          if (name = hierarchy.initializer_changing(:required, base: "GraphQL::Schema::Argument"))
+            return add_offense(argument.location, safety: :manual,
+                                                  message: "Keep `required: true` if `#{name}` changes the default")
+          end
+
           add_offense(argument.location, message: "Remove the default `required: true` option") do |rw|
             rw.remove_keyword_argument(node, :required)
           end
@@ -63,6 +68,11 @@ module GraphQL
           if RESOLVER_OPTIONS.any? { |name| keyword_arguments(node, name).any? }
             message = "Keep `null: true` if the resolver class is non-null, because it overrides the class"
             return add_offense(argument.location, safety: :manual, message: message)
+          end
+
+          if (name = hierarchy.initializer_changing(:null, base: "GraphQL::Schema::Field"))
+            return add_offense(argument.location, safety: :manual,
+                                                  message: "Keep `null: true` if `#{name}` changes the default")
           end
 
           add_offense(argument.location, message: "Remove the default `null: true` option") do |rw|

@@ -77,11 +77,28 @@ module GraphQL
         []
       end
 
-      def class_method?(call, singleton_classes)
-        call.name == :define_singleton_method || singleton_classes.any? do |scope|
-          call.location.start_offset > scope.location.start_offset &&
-            call.location.end_offset < scope.location.end_offset
+      # The keywords and symbols in a method, except those that it sets to true.
+      def options(node)
+        return [] if node.is_a?(Prism::TrueNode)
+
+        children = node.compact_child_nodes
+        case node
+        when Prism::OptionalKeywordParameterNode then return node.value.is_a?(Prism::TrueNode) ? [] : [node.name]
+        when Prism::RequiredKeywordParameterNode then return [node.name]
+        when Prism::SymbolNode then return [node.unescaped.to_sym]
+        when Prism::AssocNode then return [] if node.value.is_a?(Prism::TrueNode)
+        when Prism::CallNode
+          return options(node.receiver) if node.name == :[]= && node.arguments.arguments.last.is_a?(Prism::TrueNode)
         end
+        children.flat_map { |child| options(child) }
+      end
+
+      def class_method?(call, singleton_classes)
+        call.name == :define_singleton_method || singleton_classes.any? { |scope| nested_in?(scope, call) }
+      end
+
+      def nested_in?(scope, node)
+        node.location.start_offset > scope.location.start_offset && node.location.end_offset < scope.location.end_offset
       end
     end
 
@@ -144,6 +161,11 @@ module GraphQL
       # Whether the class or a class that inherits from it defines the method.
       def defined_below?(name, method) = @methods.any? { |sub, own| own[method] && ancestors(sub).include?(name) }
 
+      # A class that inherits from the base class and whose `initialize` may change the default of the option.
+      def initializer_changing(option, base:)
+        @methods.find { |name, own| Array(own[:initialize]).include?(option) && ancestors(name).include?(base) }&.first
+      end
+
       def class_method_defined?(class_name, method_name) = defined_in?(@class_methods, class_name, method_name)
 
       def visible_definitions = @visible_definitions.select { |definition| visible_definition?(definition) }
@@ -195,7 +217,7 @@ module GraphQL
 
         body_statements = MethodDeclarations.body_statements(nodes.map(&:first) + singleton_classes)
         includes.select! { |call| body_statements.key?(call) }
-        calls.reject! { |call| scan.scopes.any? { |scope| nested_in?(scope, call) } }
+        calls.reject! { |call| scan.scopes.any? { |scope| MethodDeclarations.nested_in?(scope, call) } }
         methods = MethodDeclarations.select(methods, calls, body_statements)
         method_calls = MethodDeclarations.calls(calls, body_statements)
 
@@ -252,7 +274,7 @@ module GraphQL
           owner = owner_for(entries, node)
           next unless owner
 
-          inside_singleton = singleton_classes.any? { |scope| nested_in?(scope, node) }
+          inside_singleton = singleton_classes.any? { |scope| MethodDeclarations.nested_in?(scope, node) }
           if node.is_a?(Prism::AliasMethodNode)
             (inside_singleton ? @class_methods : @methods)[owner.name][node.new_name.unescaped.to_sym] = true
             next
@@ -261,7 +283,8 @@ module GraphQL
           next if node.receiver && !node.receiver.is_a?(Prism::SelfNode)
 
           class_method = node.receiver.is_a?(Prism::SelfNode) || inside_singleton
-          (class_method ? @class_methods : @methods)[owner.name][node.name] = true
+          value = node.name == :initialize ? MethodDeclarations.options(node) : true
+          (class_method ? @class_methods : @methods)[owner.name][node.name] = value
           if class_method && node.name == :visible?
             @visible_definitions << VisibleDefinition.new(class_name: owner.name, path: source_file.path,
                                                           line: node.location.start_line)
@@ -288,10 +311,6 @@ module GraphQL
         entries.select do |entry|
           node.location.start_offset > entry.start_offset && node.location.end_offset < entry.end_offset
         end.min_by { |entry| entry.end_offset - entry.start_offset }
-      end
-
-      def nested_in?(scope, node)
-        node.location.start_offset > scope.location.start_offset && node.location.end_offset < scope.location.end_offset
       end
 
       def first_argument(call) = (arg = call.arguments&.arguments&.first) && (constant_name(arg) || arg.location.slice)

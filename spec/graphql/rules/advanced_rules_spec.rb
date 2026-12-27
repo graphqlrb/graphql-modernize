@@ -622,4 +622,37 @@ RSpec.describe "advanced migration rules" do
     expect(enabled_offenses.map(&:rule_id)).to contain_exactly("GQLM401", "GQLM402")
     expect(rewriter.rewrite(validate: :parse)).not_to include("null: true", "required: true")
   end
+
+  {
+    "null: true" => ["RedundantNullTrue", "GraphQL::Schema::Field", "field :name, String"],
+    "required: true" => ["RedundantRequiredTrue", "GraphQL::Schema::Argument", "argument :id, ID"]
+  }.each do |option, (rule, base, definition)|
+    it "keeps `#{option}` when a custom class may change the default" do
+      name = option[/\w+/]
+      config = GraphQL::Modernize::Config.new(
+        rules: { "GQLM401" => { "enabled" => true }, "GQLM402" => { "enabled" => true } }
+      )
+      initializers = ["(*args, #{name}: false, **options) = super", "(*args, #{name}:, **options) = super",
+                      "(**options) = super(**options.reverse_merge(#{name}: false))",
+                      "(**options)\n    options[:#{name}] ||= false\n    super\n  end",
+                      "(*args, **options) = super # #{name}", "(*args, #{name}: true, **options) = super",
+                      "(**options)\n    options[:#{name}] = true if options[:open]\n    super\n  end"]
+      results = initializers.map do |initializer|
+        code = <<~RUBY
+          class Custom < ::#{base}
+          end
+          class Special < Custom
+            def initialize#{initializer}
+          end
+          class UserType < GraphQL::Schema::Object
+            #{definition}, #{option}
+          end
+        RUBY
+        offenses, rewriter = run_rule(GraphQL::Modernize::Rules.const_get(rule), code, config: config)
+        [offenses.map(&:safety), rewriter.rewrite.include?("#{definition}, #{option}")]
+      end
+
+      expect(results).to eq(([[[:manual], true]] * 4) + ([[[:safe], false]] * 3))
+    end
+  end
 end

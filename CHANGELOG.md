@@ -33,6 +33,8 @@
   GraphQL-Ruby does not call it until the setting is `true`.
 - GQLM402 keeps `null: true` on fields with `resolver:`, `mutation:` or
   `subscription:`. Removing it made the field non-null if the class was.
+- GQLM401 and GQLM402 remove nothing if a custom argument or field class uses
+  `required` or `null` in its `initialize`, because it may change the default.
 
 ## 0.1.0 - 2026-08-31
 
