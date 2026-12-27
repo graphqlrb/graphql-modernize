@@ -141,6 +141,9 @@ module GraphQL
 
       def method_defined?(class_name, method_name) = defined_in?(@methods, class_name, method_name)
 
+      # Whether the class or a class that inherits from it defines the method.
+      def defined_below?(name, method) = @methods.any? { |sub, own| own[method] && ancestors(sub).include?(name) }
+
       def class_method_defined?(class_name, method_name) = defined_in?(@class_methods, class_name, method_name)
 
       def visible_definitions = @visible_definitions.select { |definition| visible_definition?(definition) }

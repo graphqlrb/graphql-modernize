@@ -63,6 +63,7 @@ module GraphQL
           args = lambda_node.parameters.parameters.requireds[1].name
           args = nil unless reads_of(descendants(lambda_node.body), args).any?
           method_source = "def #{method_name}(**#{args})\n#{indent_body(body)}\nend"
+          method_source = "\n#{method_source}" unless private_section?(context_for(node).class_node)
           add_offense(argument.location, message: "Move `resolve:` to the `#{method_name}` method") do |rw|
             rw.remove_keyword_argument(node, :resolve)
             rw.insert_into_body(context_for(node).class_node, method_source, position: :before_private)
@@ -70,6 +71,14 @@ module GraphQL
         end
 
         private
+
+        # The rewriter puts an empty line after a method only in front of such a section.
+        def private_section?(class_node)
+          class_node.body.body.any? do |child|
+            child.is_a?(Prism::CallNode) && !child.receiver && !child.arguments &&
+              %i[private protected].include?(child.name)
+          end
+        end
 
         def field_method_name(node)
           field_name = node.arguments&.arguments&.first
@@ -202,7 +211,9 @@ module GraphQL
         def on_match(node, _captures)
           return unless constant_source(node.superclass) == "GraphQL::Function"
 
-          if defines_function?(node)
+          # A Resolver never calls `call`, and GraphQL-Ruby passes other arguments to its `initialize`.
+          name = context_for(node).class_name
+          if %i[call initialize].any? { |method| hierarchy.defined_below?(name, method) }
             return add_offense(node.superclass.location, safety: :manual,
                                                          message: "Migrate `GraphQL::Function` manually: " \
                                                                   "a Resolver runs `resolve(**args)`, not `call`")
@@ -210,15 +221,6 @@ module GraphQL
 
           add_offense(node.superclass.location, message: "Migrate `GraphQL::Function` to Resolver") do |rw|
             replace_constant(rw, node.superclass, "GraphQL::Schema::Resolver")
-          end
-        end
-
-        private
-
-        # A Resolver never calls `call`, and GraphQL-Ruby passes other arguments to its `initialize`.
-        def defines_function?(node)
-          node.body.is_a?(Prism::StatementsNode) && node.body.body.any? do |statement|
-            statement.is_a?(Prism::DefNode) && statement.receiver.nil? && %i[call initialize].include?(statement.name)
           end
         end
       end

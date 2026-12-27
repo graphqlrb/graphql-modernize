@@ -13,9 +13,10 @@
   and recommends that module for `GraphQL::Relay::Node.field` too.
 - GQLM102 converts procs that read arguments such as `args[:id]`, keeps the
   indentation of bodies with several lines, and leaves string literals that span
-  lines for manual migration instead of changing their content.
-- GQLM103 leaves functions that define `call` or `initialize` for manual
-  migration. Changing only the superclass left a `call` that never runs, and
+  lines for manual migration instead of changing their content. An empty line
+  comes before each new method.
+- GQLM103 leaves functions that define `call` or `initialize`, also in a
+  subclass, for manual migration. Changing only the superclass left a `call` that never runs, and
   nothing reported it afterwards.
 - GQLM309 says what changed about `rescue_from` and reports nothing for projects
   that already use GraphQL-Ruby 2.0 or later. GQLM502 accepts schemas that set

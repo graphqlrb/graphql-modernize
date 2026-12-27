@@ -26,10 +26,13 @@ RSpec.describe "advanced migration rules" do
     )
   end
 
-  it "leaves functions with logic of their own for manual migration" do
+  it "leaves functions with logic of their own or in a subclass for manual migration" do
     config = GraphQL::Modernize::Config.new(apply_unsafe: true)
-    ["def call(obj, args, ctx) = obj", "def initialize(model) = @model = model"].each do |method|
-      code = "class FindUser < GraphQL::Function\n  #{method}\nend\n"
+    [
+      "class FindUser < GraphQL::Function\n  def call(obj, args, ctx) = obj\nend\n",
+      "class FindUser < GraphQL::Function\n  def initialize(model) = @model = model\nend\n",
+      "class Base < GraphQL::Function\nend\nclass Echo < Base\n  def call(obj, args, ctx) = obj\nend\n"
+    ].each do |code|
       offenses, rewriter = run_rule(GraphQL::Modernize::Rules::FunctionSuperclass, code, config: config)
       expect(offenses.map { |offense| [offense.rule_id, offense.safety] }).to eq([["GQLM103", :manual]])
       expect(rewriter.rewrite).to eq(code)
@@ -142,9 +145,11 @@ RSpec.describe "advanced migration rules" do
           argument :id, ID
         end
         field :label, String
+
         def user(**args)
           User.find(args[:id], context["viewer"])
         end
+
         def label(**params)
           size = params[:size]
 
