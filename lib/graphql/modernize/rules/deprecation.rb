@@ -195,26 +195,53 @@ module GraphQL
         end
       end
 
-      class EmptyUnionSelections < Base
-        rule id: "GQLM310", safety: :manual, summary: "Choose a migration policy for empty Union selections",
-             since: "2.5.3", docs: "docs/rules/GQLM310.md"
-        node_pattern :class_node, "(class_node)"
-
+      # GraphQL-Ruby calls the `legacy_invalid_...` hooks only when the setting is true, so a hook is not a policy.
+      module LegacyValidationRule
         def on_match(node, _captures)
           context = context_for(node)
           return unless inside?(node, :schema)
 
-          configured = hierarchy.calls_for(context.class_name).any? do |call|
-            call.direct && call.name == :allow_legacy_invalid_empty_selections_on_union
-          end
-          configured ||= %i[legacy_invalid_empty_selections_on_union
-                            legacy_invalid_empty_selections_on_union_with_type].any? do |name|
-            hierarchy.class_method_defined?(context.class_name, name)
-          end
-          return if configured
+          setting = self.class::SETTING
+          return if hierarchy.calls_for(context.class_name).any? { |call| call.direct && call.name == setting }
 
-          add_offense(node.location, message: "Choose a policy for `allow_legacy_invalid_empty_selections_on_union`")
+          add_offense(node.location, message: "Choose a policy for `#{setting}`")
         end
+      end
+
+      class EmptyUnionSelections < Base
+        include LegacyValidationRule
+
+        SETTING = :allow_legacy_invalid_empty_selections_on_union
+        rule id: "GQLM310", safety: :manual, summary: "Choose a migration policy for empty Union selections",
+             since: "2.5.3", docs: "docs/rules/GQLM310.md"
+        node_pattern :class_node, "(class_node)"
+      end
+
+      class ReturnTypeConflicts < Base
+        include LegacyValidationRule
+
+        SETTING = :allow_legacy_invalid_return_type_conflicts
+        rule id: "GQLM311", safety: :manual, summary: "Choose a migration policy for conflicting return types",
+             since: "2.5.3", docs: "docs/rules/GQLM311.md"
+        node_pattern :class_node, "(class_node)"
+      end
+
+      class FieldConflicts < Base
+        include LegacyValidationRule
+
+        SETTING = :allow_legacy_invalid_field_conflicts
+        rule id: "GQLM312", safety: :manual, summary: "Choose a migration policy for conflicting fields",
+             since: "2.6.13", docs: "docs/rules/GQLM312.md"
+        node_pattern :class_node, "(class_node)"
+      end
+
+      class VariableUsages < Base
+        include LegacyValidationRule
+
+        SETTING = :allow_legacy_invalid_variable_usages
+        rule id: "GQLM313", safety: :manual, summary: "Choose a migration policy for invalid variable usages",
+             since: "2.6.13", docs: "docs/rules/GQLM313.md"
+        node_pattern :class_node, "(class_node)"
       end
     end
   end

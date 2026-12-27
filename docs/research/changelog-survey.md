@@ -1,6 +1,6 @@
 # graphql-ruby migration survey
 
-Surveyed against graphql-ruby's `CHANGELOG.md` through 2.6.10 (2026-08-27),
+Surveyed against graphql-ruby's `CHANGELOG.md` through 2.6.17 (2026-12-22),
 the historical official upgrader, rubocop-graphql's cop list, and astel 0.2.0.
 
 ## Rules selected for the first releases
@@ -28,6 +28,9 @@ the historical official upgrader, rubocop-graphql's cop list, and astel 0.2.0.
 | GQLM307 custom `visible?` without visibility plugin | required since 2.4.0 | project scan | insert plugin | unsafe |
 | GQLM308 possible type/reference keys | changed 2.3.5 | yes | guidance only | manual |
 | GQLM310 empty Union selections | deprecated behavior 2.5.3 | schema scan | guidance only | manual |
+| GQLM311 conflicting return types | deprecated behavior 2.5.3 | schema scan | guidance only | manual |
+| GQLM312 conflicting fields | deprecated behavior 2.6.13 | schema scan | guidance only | manual |
+| GQLM313 invalid variable usages | deprecated behavior 2.6.13 | schema scan | guidance only | manual |
 | GQLM401 `required: true` | default since 1.13.0 | yes | remove option | safe, opt-in |
 | GQLM402 `null: true` | default since 1.13.0 | yes | remove option | safe, opt-in |
 | GQLM501 complexity cost mode | migration support 2.5.3 | schema scan | guidance only | manual |
@@ -37,8 +40,9 @@ single generally correct rewrite, so they are reported as manual guidance.
 
 GraphQL-Ruby 2.6.3 requires `Schema::Visibility` to be attached after root type
 configuration, so GQLM307 appends the plugin. GraphQL-Ruby 2.5.15 added the
-type-aware `legacy_invalid_empty_selections_on_union_with_type` hook; GQLM310
-recognizes either legacy-selection hook as an explicit policy.
+type-aware `legacy_invalid_empty_selections_on_union_with_type` hook; GraphQL-Ruby
+calls the hooks only when the setting is `true`, so GQLM310 to GQLM313 look for
+the setting.
 
 ## Existing tools
 

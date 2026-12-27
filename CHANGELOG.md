@@ -23,6 +23,12 @@
 - GQLM309 says what changed about `rescue_from` and reports nothing for projects
   that already use GraphQL-Ruby 2.0 or later. GQLM502 accepts schemas that set
   `default_page_size`. Neither offense could be resolved before.
+- GQLM311, GQLM312 and GQLM313 report schemas without a policy for conflicting
+  return types, conflicting fields and invalid variable usages. GraphQL-Ruby 2.5.3
+  and 2.6.13 started to log warnings for such queries, and a future version will
+  reject them.
+- GQLM310 reports schemas that only define a `legacy_invalid_...` hook.
+  GraphQL-Ruby does not call it until the setting is `true`.
 - GQLM402 keeps `null: true` on fields with `resolver:`, `mutation:` or
   `subscription:`. Removing it made the field non-null if the class was.
 

@@ -27,6 +27,9 @@
 | [GQLM308](GQLM308.md) | manual | schema type indexes |
 | [GQLM309](GQLM309.md) | manual | error handlers |
 | [GQLM310](GQLM310.md) | manual | empty Union selections |
+| [GQLM311](GQLM311.md) | manual | conflicting return types |
+| [GQLM312](GQLM312.md) | manual | conflicting fields |
+| [GQLM313](GQLM313.md) | manual | invalid variable usages |
 | [GQLM401](GQLM401.md) | safe, opt-in | redundant required |
 | [GQLM402](GQLM402.md) | safe, opt-in | redundant null |
 | [GQLM501](GQLM501.md) | manual | complexity mode |
@@ -34,4 +37,4 @@
 
 GQLM403 is intentionally not provided because graphql-ruby's
 `GraphQL/FieldTypeInBlock` cop owns that style decision. GQLM503 was folded
-into the specific GQLM310 and GQLM501 diagnostics.
+into the specific GQLM310 to GQLM313 and GQLM501 diagnostics.

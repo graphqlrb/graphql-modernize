@@ -546,18 +546,29 @@ RSpec.describe "advanced migration rules" do
   it "recognizes method-based schema migration configurations" do
     code = <<~RUBY
       class AppSchema < GraphQL::Schema
-        class << self
-          def legacy_invalid_empty_selections_on_union_with_type(query, type) = nil
-        end
-
         def self.complexity_cost_calculation_mode_for(context) = :future
       end
     RUBY
-    empty_union, = run_rule(GraphQL::Modernize::Rules::EmptyUnionSelections, code)
     complexity, = run_rule(GraphQL::Modernize::Rules::ComplexityCostMode, code)
 
-    expect(empty_union).to be_empty
     expect(complexity).to be_empty
+  end
+
+  {
+    EmptyUnionSelections: %w[GQLM310 empty_selections_on_union],
+    ReturnTypeConflicts: %w[GQLM311 return_type_conflicts],
+    FieldConflicts: %w[GQLM312 field_conflicts],
+    VariableUsages: %w[GQLM313 variable_usages]
+  }.each do |rule, (id, behavior)|
+    it "asks for a policy for #{behavior} until the schema has the setting" do
+      ids = ["", "  def self.legacy_invalid_#{behavior}(*) = nil\n",
+             "  allow_legacy_invalid_#{behavior} false\n", "  allow_legacy_invalid_#{behavior}(true)\n"].map do |body|
+        code = "class AppSchema < GraphQL::Schema\n#{body}end\n"
+        run_rule(GraphQL::Modernize::Rules.const_get(rule), code).first.map(&:rule_id)
+      end
+
+      expect(ids).to eq([[id], [id], [], []])
+    end
   end
 
   it "only reports type index access on known schemas" do

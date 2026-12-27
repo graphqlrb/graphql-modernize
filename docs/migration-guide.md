@@ -17,7 +17,7 @@
 3. Run GQLM307 by itself. Keep `migration_errors: true` while comparing Warden
    and Visibility, then remove that option after the differences are resolved.
 4. Decide the validation and complexity migration modes reported by GQLM310
-   and GQLM501 before accepting the new behavior.
+   to GQLM313 and GQLM501 before accepting the new behavior.
 
 Always review `git diff`; the tool deliberately leaves application-specific
 choices as manual offenses.
