@@ -39,6 +39,26 @@ RSpec.describe GraphQL::Modernize::CLI do
     end
   end
 
+  it "names files relative to the current directory, as GitHub expects them" do
+    Dir.mktmpdir do |root|
+      Dir.mkdir(File.join(root, "my types"))
+      source = "class Type < Types::BaseObject\n  field :name, String, property: :name\nend\n"
+      File.write(File.join(root, "my types", "type.rb"), source)
+      Dir.chdir(root) do
+        text, github, sarif = %w[text github sarif].map do |format|
+          invoke("run", "my types/type.rb", "--only", "GQLM106", "--format", format, "--jobs", "1")[1]
+        end
+        run = JSON.parse(sarif).fetch("runs").first
+
+        expect(text).to start_with("my types/type.rb:2:24: [GQLM106]")
+        expect(github).to start_with("::warning file=my types/type.rb,line=2,")
+        location = run.dig("results", 0, "locations", 0, "physicalLocation")
+        expect(location.dig("artifactLocation", "uri")).to eq("my%20types/type.rb")
+        expect(run.dig("tool", "driver", "rules", 0, "helpUri")).to end_with("/blob/main/docs/rules/GQLM106.md")
+      end
+    end
+  end
+
   it "writes with an explicit safety override" do
     Dir.mktmpdir do |root|
       path = File.join(root, "type.rb")

@@ -214,7 +214,8 @@ module GraphQL
           setting = self.class::SETTING
           return if hierarchy.calls_for(context.class_name).any? { |call| call.direct && call.name == setting }
 
-          add_offense(node.location, message: "Choose a policy for `#{setting}`")
+          add_offense(node.location, message: "Set `#{setting}` to `false` to reject the queries that a future " \
+                                              "GraphQL-Ruby version rejects, or to `true` to handle them yourself")
         end
       end
 

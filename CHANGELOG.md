@@ -41,6 +41,9 @@
   error if `Gemfile.lock` had 2.6.17, and skipped the rules for 2.6.13.
 - GQLM104 ignores calls with positional arguments, which the removed `to_graphql`
   and `graphql_definition` did not take.
+- The `text`, `github` and `sarif` formats name files relative to the current
+  directory. SARIF links each rule to its documentation.
+- GQLM310 to GQLM313 and GQLM501 say what to set instead of "Choose a policy".
 
 ## 0.1.0 - 2026-08-31
 

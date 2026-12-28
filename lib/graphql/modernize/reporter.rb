@@ -1,11 +1,14 @@
 # frozen_string_literal: true
 
+require "erb"
 require "json"
 require "pathname"
 
 module GraphQL
   module Modernize
     module Reporter
+      DOCS = "https://github.com/graphqlrb/graphql-modernize/blob/main/"
+
       module_function
 
       def render(format, result, diff: true)
@@ -22,13 +25,13 @@ module GraphQL
       def text(result, diff: true)
         offenses = result.files.flat_map(&:offenses)
         output = result.parse_errors.map do |path, errors|
-          "#{path}: parse error: #{errors.join(', ')}"
+          "#{relative_path(path)}: parse error: #{errors.join(', ')}"
         end.join("\n")
         output << "\n" unless output.empty?
         offense_output = offenses.map do |offense|
           status = offense.corrected? ? " corrected" : ""
           conflict = offense.conflicting_rule_id ? " conflicts_with=#{offense.conflicting_rule_id}" : ""
-          "#{offense.path}:#{offense.location.start_line}:#{offense.location.start_column + 1}: " \
+          "#{relative_path(offense.path)}:#{offense.location.start_line}:#{offense.location.start_column + 1}: " \
             "[#{offense.rule_id}]#{status}#{conflict} #{offense.message}"
         end.join("\n")
         output << offense_output
@@ -49,7 +52,7 @@ module GraphQL
       def github(result)
         result.files.flat_map(&:offenses).map do |offense|
           message = escape(offense.message)
-          "::warning file=#{escape(offense.path)},line=#{offense.location.start_line}," \
+          "::warning file=#{escape(relative_path(offense.path))},line=#{offense.location.start_line}," \
             "col=#{offense.location.start_column + 1},title=#{offense.rule_id}::#{message}"
         end.join("\n") << (result.files.any? { |file| file.offenses.any? } ? "\n" : "")
       end
@@ -65,15 +68,16 @@ module GraphQL
 
       def sarif_payload(result)
         offenses = result.files.flat_map(&:offenses)
-        rules = offenses.uniq(&:rule_id).map do |offense|
-          { id: offense.rule_id, shortDescription: { text: offense.message } }
+        rules = offenses.map(&:rule_id).uniq.map do |id|
+          metadata = RuleRegistry.fetch(id).metadata
+          { id: id, shortDescription: { text: metadata.summary }, helpUri: "#{DOCS}#{metadata.docs}" }
         end
         results = offenses.map do |offense|
           {
             ruleId: offense.rule_id,
             message: { text: offense.message },
             locations: [{ physicalLocation: {
-              artifactLocation: { uri: offense.path },
+              artifactLocation: { uri: uri(offense.path) },
               region: { startLine: offense.location.start_line, startColumn: offense.location.start_column + 1 }
             } }]
           }
@@ -93,6 +97,10 @@ module GraphQL
         Pathname.new(path).relative_path_from(Pathname.new(Dir.pwd)).to_s
       rescue ArgumentError
         path
+      end
+
+      def uri(path)
+        relative_path(path).split("/").map { |name| ERB::Util.url_encode(name) }.join("/")
       end
 
       def escape(value)

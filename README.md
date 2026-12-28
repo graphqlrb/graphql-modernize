@@ -42,16 +42,8 @@ writing them.
 
 ## Installation
 
-Until the first gem release, add the repository to your `Gemfile`:
-
-```ruby
-gem "graphql-modernize", github: "ydah/graphql-modernize"
-```
-
-Then install:
-
 ```bash
-bundle install
+bundle add graphql-modernize --group development
 ```
 
 ### Requirements

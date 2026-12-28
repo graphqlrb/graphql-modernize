@@ -18,7 +18,8 @@ module GraphQL
           configured ||= hierarchy.class_method_defined?(context.class_name, :complexity_cost_calculation_mode_for)
           return if configured
 
-          add_offense(node.location, message: "Choose a migration policy for `complexity_cost_calculation_mode`")
+          add_offense(node.location, message: "Set `complexity_cost_calculation_mode` to `:future`, or to `:compare` " \
+                                              "to see first which queries get another score")
         end
       end
 
