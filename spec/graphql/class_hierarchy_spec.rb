@@ -144,6 +144,57 @@ RSpec.describe GraphQL::Modernize::ClassHierarchy do
     expect(hierarchy.visible_definitions).to be_empty
   end
 
+  it "finds what `class << self` defines, unless it is in a block or another class" do
+    types = source(<<~RUBY)
+      class AppSchema < GraphQL::Schema
+        class << self
+          def configured = true
+          attr_accessor :setting
+          alias copied configured
+          class Nested
+            def nested = true
+          end
+        end
+        class << Other
+          def foreign = true
+        end
+        setup { complexity_cost_calculation_mode :future }
+        SETUP = -> { complexity_cost_calculation_mode :future }
+        def instance = true
+      end
+    RUBY
+    hierarchy = described_class.new.build([types])
+    names = %i[configured setting copied nested foreign instance]
+    class_methods = names.select { |name| hierarchy.class_method_defined?("AppSchema", name) }
+
+    expect(class_methods).to eq(%i[configured setting copied])
+    expect(names.select { |name| hierarchy.method_defined?("AppSchema", name) }).to eq([:instance])
+    expect(hierarchy.calls_for("AppSchema").map(&:name)).not_to include(:complexity_cost_calculation_mode)
+  end
+
+  it "looks up a superclass in the enclosing modules before the top level" do
+    types = source(<<~RUBY)
+      class Base < GraphQL::Schema::Object
+      end
+      module Admin
+        class Base < GraphQL::Schema::Enum
+        end
+        module Users
+          class Role < Base
+          end
+        end
+      end
+      module Shop
+        class Item < Base
+        end
+      end
+    RUBY
+    hierarchy = described_class.new.build([types])
+
+    expect(hierarchy.resolve_kind("Admin::Users::Role")).to eq(:enum)
+    expect(hierarchy.resolve_kind("Shop::Item")).to eq(:object)
+  end
+
   it "selects only the highest project schema for Visibility insertion" do
     types = source(<<~RUBY)
       class BaseSchema < GraphQL::Schema

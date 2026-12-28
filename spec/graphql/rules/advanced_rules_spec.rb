@@ -561,6 +561,54 @@ RSpec.describe "advanced migration rules" do
     expect(counts).to eq([1, 0])
   end
 
+  it "asks for an explicit complexity cost mode only on schemas without one" do
+    code = <<~RUBY
+      class OldSchema < GraphQL::Schema
+      end
+      class NewSchema < GraphQL::Schema
+        complexity_cost_calculation_mode :future
+      end
+      class HookSchema < GraphQL::Schema
+        class << self
+          def complexity_cost_calculation_mode_for(context) = :future
+        end
+      end
+      class UserType < Types::BaseObject
+      end
+    RUBY
+    offenses, = run_rule(GraphQL::Modernize::Rules::ComplexityCostMode, code)
+
+    expect(offenses.map { |offense| offense.location.slice[/\w+Schema/] }).to eq(["OldSchema"])
+  end
+
+  it "reports error_bubbling only where a schema turns it on" do
+    code = <<~RUBY
+      class AppSchema < GraphQL::Schema
+        error_bubbling true
+        error_bubbling false
+      end
+      class UserType < Types::BaseObject
+        error_bubbling true
+      end
+    RUBY
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::ErrorBubbling, code)
+
+    expect(offenses.map { |offense| [offense.safety, offense.location.start_line] }).to eq([[:manual, 2]])
+    expect(rewriter.rewrite).to eq(code)
+  end
+
+  it "reports connections that inherit from the class of GraphQL-Ruby" do
+    code = <<~RUBY
+      class UserConnection < GraphQL::Types::Relay::BaseConnection
+      end
+      class PostConnection < Types::BaseConnection
+      end
+    RUBY
+    offenses, = run_rule(GraphQL::Modernize::Rules::DirectBaseConnection, code)
+
+    expect(offenses.map { |offense| offense.location.start_line }).to eq([1])
+  end
+
   it "recognizes method-based schema migration configurations" do
     code = <<~RUBY
       class AppSchema < GraphQL::Schema
