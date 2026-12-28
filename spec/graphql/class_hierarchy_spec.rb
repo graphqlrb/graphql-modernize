@@ -66,6 +66,43 @@ RSpec.describe GraphQL::Modernize::ClassHierarchy do
     expect(hierarchy.class_method_defined?("AppSchema", :inherited_resolver)).to be(false)
   end
 
+  it "does not take a class that includes the interface module for an interface" do
+    hierarchy = described_class.new.build([source("class Helper\n  include GraphQL::Schema::Interface\nend\n")])
+
+    expect(hierarchy.resolve_kind("Helper")).to be_nil
+  end
+
+  it "finds methods that macros define under their first name" do
+    types = source(<<~RUBY)
+      class UserType < Types::BaseObject
+        alias_method :nickname, :first_alias
+        define_method(:title, :first_title) { "x" }
+        define_singleton_method(:setup) { true }
+        attr_reader :conditional if enabled
+        def other.foreign = true
+      end
+    RUBY
+    hierarchy = described_class.new.build([types])
+    names = %i[nickname first_alias title first_title setup conditional foreign]
+
+    expect(names.select { |name| hierarchy.method_defined?("UserType", name) }).to eq(%i[nickname title])
+    expect(names.select { |name| hierarchy.class_method_defined?("UserType", name) }).to eq([:setup])
+  end
+
+  it "ignores methods of the main object" do
+    types = source("class << self\n  def helper = true\n  alias other helper\nend\n")
+
+    expect(described_class.new.build([types]).method_defined?("Object", :helper)).to be(false)
+  end
+
+  it "ends on classes that inherit from each other" do
+    hierarchy = described_class.new.build([source("class A < B\nend\nclass B < A\n  def name = 1\nend\n")])
+
+    expect(hierarchy.resolve_kind("A")).to be_nil
+    expect(hierarchy.method_defined?("A", :name)).to be(true)
+    expect(hierarchy.method_defined?("A", :other)).to be(false)
+  end
+
   it "does not treat DSL-shaped calls inside methods as schema configuration" do
     types = source(<<~RUBY)
       class AppSchema < GraphQL::Schema
@@ -115,6 +152,7 @@ RSpec.describe GraphQL::Modernize::ClassHierarchy do
         if enabled
           def self.complexity_cost_calculation_mode_for(_context) = :legacy
         end
+        public def self.complexity_cost_calculation_mode_for(_context) = :legacy if enabled
       end
     RUBY
     hierarchy = described_class.new.build([types])
@@ -188,11 +226,24 @@ RSpec.describe GraphQL::Modernize::ClassHierarchy do
         class Item < Base
         end
       end
+      module Admin
+        class Status < Base
+        end
+      end
+      module Types
+        class BaseObject < GraphQL::Schema::Object
+          def inherited = true
+        end
+        class User < Types::BaseObject
+        end
+      end
     RUBY
     hierarchy = described_class.new.build([types])
 
     expect(hierarchy.resolve_kind("Admin::Users::Role")).to eq(:enum)
     expect(hierarchy.resolve_kind("Shop::Item")).to eq(:object)
+    expect(hierarchy.resolve_kind("Admin::Status")).to eq(:enum)
+    expect(hierarchy.method_defined?("Types::User", :inherited)).to be(true)
   end
 
   it "selects only the highest project schema for Visibility insertion" do
