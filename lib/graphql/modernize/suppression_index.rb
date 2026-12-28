@@ -4,6 +4,8 @@ module GraphQL
   module Modernize
     class SuppressionIndex
       Directive = Struct.new(:action, :line, :rules, :location, :inline, :valid, :used, keyword_init: true)
+      UNUSED = "GQLM000"
+      UNUSED_MESSAGE = "Unused suppression directive"
       PATTERN = /graphql-modernize:(?<action>disable-file|disable|enable)\b(?<body>.*)/
 
       def initialize(source_file, require_reason: false)
@@ -13,10 +15,9 @@ module GraphQL
           match = comment.location.slice.match(PATTERN)
           next unless match
 
-          reason = match[:body].split("--", 2)[1]
-          next if require_reason && match[:action] != "enable" && reason.to_s.strip.empty?
+          rules_text, _, reason = match[:body].partition("--").map(&:strip)
+          next if require_reason && match[:action] != "enable" && reason.empty?
 
-          rules_text = match[:body].split("--", 2).first.strip
           ids = rules_text.split(/[,\s]+/)
           valid_rules = rules_text.empty? || ids.all? { |id| id.match?(/\AGQLM\d{3}\z/) }
           line_start = source_file.line_start(comment.location.start_offset)
@@ -64,8 +65,8 @@ module GraphQL
 
       def unused_offenses
         @directives.reject(&:used).map do |directive|
-          Offense.new(rule_id: "GQLM000", location: directive.location,
-                      message: "Unused suppression directive", safety: :manual,
+          Offense.new(rule_id: UNUSED, location: directive.location,
+                      message: UNUSED_MESSAGE, safety: :manual,
                       path: @source_file.path, correctable: false)
         end
       end

@@ -44,6 +44,18 @@
 - The `text`, `github` and `sarif` formats name files relative to the current
   directory. SARIF links each rule to its documentation.
 - GQLM310 to GQLM313 and GQLM501 say what to set instead of "Choose a policy".
+- `# graphql-modernize:disable` without rule names suppresses every rule. It
+  stopped the command with a `NoMethodError`.
+- `--format sarif` reports unused suppression directives. It stopped with
+  `unknown rule: GQLM000`.
+- GQLM102 converts fields of the same name in several types of one file in one
+  run. More than three stopped with "rewrites did not converge". It also finds methods
+  behind other macros, as in `memoize def name`, and no longer replaces them.
+- A superclass is looked up from the innermost namespace, as Ruby does.
+  `class Schema < Schema` and `Types::Base` for `Admin::Types::Base` were not
+  recognized, so no rule checked those classes.
+- GQLM307 no longer takes a `use` in an endless method for the configuration of
+  the schema, and keeps the indentation of a call that it moves.
 
 ## 0.1.0 - 2026-08-31
 

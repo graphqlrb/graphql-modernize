@@ -38,6 +38,34 @@ RSpec.describe GraphQL::Modernize::ClassHierarchy do
     expect(hierarchy.resolve_kind("Unknown")).to be_nil
   end
 
+  it "looks up a superclass from the innermost namespace, as Ruby does" do
+    hierarchy = described_class.new.build([source(<<~RUBY)])
+      class Schema < GraphQL::Schema
+      end
+      class Base < GraphQL::Schema::Object
+      end
+      module Admin
+        class Schema < Schema
+        end
+        class Base < GraphQL::Schema::Enum
+        end
+        module Types
+          class Base < GraphQL::Schema::Union
+          end
+        end
+        class Role < Types::Base
+        end
+        class Status < Base
+        end
+        class User < ::Base
+        end
+      end
+    RUBY
+
+    expect(%w[Schema Role Status User].map { |name| hierarchy.resolve_kind("Admin::#{name}") })
+      .to eq(%i[schema union enum object])
+  end
+
   it "resolves custom base suffixes and inherits schema metadata" do
     types = source(<<~RUBY)
       class DatabaseObject

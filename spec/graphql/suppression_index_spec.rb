@@ -62,7 +62,7 @@ RSpec.describe GraphQL::Modernize::SuppressionIndex do
 
   it "suppresses only what a valid directive names" do
     {
-      "disable GQLM106" => [], "disable -- every rule" => [], "disable GQLM105, GQLM106" => [],
+      "disable GQLM106" => [], "disable" => [], "disable -- every rule" => [], "disable GQLM105, GQLM106" => [],
       "disable GQLM105" => [["GQLM106", 2], ["GQLM000", 2]], "disable GQLM106 typo" => [["GQLM106", 2], ["GQLM000", 2]],
       "enable GQLM106" => [["GQLM106", 2], ["GQLM000", 2]]
     }.each do |directive, expected|

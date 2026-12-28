@@ -136,7 +136,7 @@ module GraphQL
           opts.on("--strict") { options[:strict] = true }
           opts.on("--force") { options[:force] = true }
           opts.on("--fail-level LEVEL", %w[any manual unsafe none]) { |value| options[:fail_level] = value }
-          opts.on("--no-color") { options[:no_color] = true }
+          opts.on("--no-color", "Accepted for compatibility; the output has no colors")
           opts.on("-h", "--help") do
             @out.puts(opts)
             throw :help, :help

@@ -69,6 +69,10 @@ module GraphQL
       def sarif_payload(result)
         offenses = result.files.flat_map(&:offenses)
         rules = offenses.map(&:rule_id).uniq.map do |id|
+          if id == SuppressionIndex::UNUSED
+            next { id: id, shortDescription: { text: SuppressionIndex::UNUSED_MESSAGE } }
+          end
+
           metadata = RuleRegistry.fetch(id).metadata
           { id: id, shortDescription: { text: metadata.summary }, helpUri: "#{DOCS}#{metadata.docs}" }
         end

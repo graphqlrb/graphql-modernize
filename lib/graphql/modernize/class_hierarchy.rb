@@ -54,10 +54,15 @@ module GraphQL
       end
 
       def select(methods, calls, body_statements)
-        wrapped = calls.select do |call|
-          body_statements.key?(call) && %i[private protected public].include?(call.name)
-        end.flat_map { |call| call.arguments&.arguments.to_a }.grep(Prism::DefNode)
+        wrapped = definitions_in(calls.select { |call| body_statements.key?(call) })
         methods.select { |method| body_statements.key?(method) || wrapped.include?(method) }
+      end
+
+      # The methods that calls such as `private memoize def name` receive.
+      def definitions_in(calls)
+        arguments = calls.flat_map { |call| call.arguments&.arguments.to_a }
+        nested = arguments.grep(Prism::CallNode)
+        arguments.grep(Prism::DefNode) + (nested.empty? ? [] : definitions_in(nested))
       end
 
       def calls(calls, body_statements)
@@ -79,8 +84,6 @@ module GraphQL
 
       # The keywords and symbols in a method, except those that it sets to true.
       def options(node)
-        return [] if node.is_a?(Prism::TrueNode)
-
         children = node.compact_child_nodes
         case node
         when Prism::OptionalKeywordParameterNode then return node.value.is_a?(Prism::TrueNode) ? [] : [node.name]
@@ -98,7 +101,8 @@ module GraphQL
       end
 
       def nested_in?(scope, node)
-        node.location.start_offset > scope.location.start_offset && node.location.end_offset < scope.location.end_offset
+        node.location.start_offset > scope.location.start_offset &&
+          node.location.end_offset <= scope.location.end_offset
       end
     end
 
@@ -226,7 +230,6 @@ module GraphQL
           name_cache[node] ||= begin
             raw_name = constant_name(node.constant_path)
             parent = nodes.filter_map do |candidate, _candidate_module|
-              next if candidate.equal?(node)
               next unless candidate.location.start_offset < node.location.start_offset &&
                           candidate.location.end_offset >= node.location.end_offset
 
@@ -237,7 +240,7 @@ module GraphQL
         end
 
         entries = nodes.sort_by { |node, _module_node| node.location.start_offset }.map do |node, module_node|
-          superclass = node.respond_to?(:superclass) ? constant_name(node.superclass) : nil
+          superclass = node.superclass.slice if node.respond_to?(:superclass) && constant_name(node.superclass)
           ClassDeclaration.new(path: source_file.path, start_offset: node.location.start_offset,
                                end_offset: node.location.end_offset, name: resolve_name.call(node),
                                superclass: superclass, module_node: module_node)
@@ -295,16 +298,12 @@ module GraphQL
       def resolve_superclass(name)
         superclass = @superclasses[name]
         return "" unless superclass
-        return normalize(superclass) if superclass.include?("::")
+        return normalize(superclass) if superclass.start_with?("::")
 
         namespace = name.split("::")[0...-1]
-        while namespace.any?
-          candidate = (namespace + [superclass]).join("::")
-          return candidate if @superclasses.key?(candidate) || direct_kind(candidate)
-
-          namespace.pop
-        end
-        superclass
+        candidates = namespace.size.downto(0).map { |size| [*namespace.first(size), superclass].join("::") } - [name]
+        candidates.find { |candidate| @superclasses.key?(candidate) } ||
+          candidates.find { |candidate| direct_kind(candidate) } || superclass
       end
 
       def owner_for(entries, node)

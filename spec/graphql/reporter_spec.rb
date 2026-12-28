@@ -82,6 +82,15 @@ RSpec.describe GraphQL::Modernize::Reporter do
       .to eq([["GQLM106", { "startLine" => 2, "startColumn" => 24 }]] * 2)
   end
 
+  it "describes an unused suppression directive as SARIF" do
+    run = JSON.parse(described_class.render("sarif", findings)).dig("runs", 0)
+
+    expect(run.dig("tool", "driver", "rules")).to include(
+      { "id" => "GQLM000", "shortDescription" => { "text" => "Unused suppression directive" } }
+    )
+    expect(run["results"].map { |entry| entry["ruleId"] }).to include("GQLM000")
+  end
+
   it "prints no more than the totals without offenses, and refuses unknown formats" do
     outputs = %w[text diff github].map { |format| described_class.render(format, result([plain])) }
 

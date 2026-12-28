@@ -401,12 +401,33 @@ RSpec.describe "advanced migration rules" do
         end
         private attr_reader :hidden
         private def name = object.name
+        field :cached, String, resolve: ->(obj, _args, _ctx) { obj.cached }
+        private memoize def cached = object.cached
       end
     RUBY
     offenses, rewriter = run_rule(GraphQL::Modernize::Rules::ResolveFieldOption, code, config: config)
 
-    expect(offenses.map(&:safety)).to eq(%i[manual manual manual manual manual])
+    expect(offenses.map(&:safety)).to eq(%i[manual] * 6)
     expect(rewriter.rewrite).to eq(code)
+  end
+
+  it "converts fields of the same name in each type of a file" do
+    config = GraphQL::Modernize::Config.new(apply_unsafe: true)
+    before = %w[User Team].map do |name|
+      "class #{name} < Types::BaseObject\n  field :name, String, resolve: ->(obj, _a, _c) { obj.name }\nend\n"
+    end.join
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::ResolveFieldOption, before, config: config)
+
+    expect(offenses).to all(be_corrected)
+    expect(rewriter.rewrite).to eq(%w[User Team].map { |name| <<~RUBY }.join)
+      class #{name} < Types::BaseObject
+        field :name, String
+
+        def name(**)
+          object.name
+        end
+      end
+    RUBY
   end
 
   it "does not partially convert duplicate resolve options" do
@@ -489,6 +510,31 @@ RSpec.describe "advanced migration rules" do
 
     expect(offenses).to be_empty
     expect(rewriter.rewrite).to eq(code)
+  end
+
+  it "does not take a plugin in a method body for the configuration of the schema" do
+    code = <<~RUBY
+      class UserType < Types::BaseObject
+        def self.visible?(_context) = true
+      end
+
+      class AppSchema < GraphQL::Schema
+        def self.install = use(GraphQL::Schema::Visibility)
+      end
+    RUBY
+    offenses, = run_rule(GraphQL::Modernize::Rules::VisibilityPlugin, code)
+
+    expect(offenses.map { |offense| offense.location.start_line }).to eq([5])
+  end
+
+  it "keeps the indentation of a plugin call that it moves" do
+    form = "class AppSchema < GraphQL::Schema\n%s\nend\n"
+    plugin = "  use GraphQL::Schema::Visibility,\n      preload: true"
+    _offenses, rewriter = run_rule(GraphQL::Modernize::Rules::VisibilityPlugin,
+                                   format(form, "#{plugin}\n  query Query"),
+                                   config: GraphQL::Modernize::Config.new(apply_unsafe: true))
+
+    expect(rewriter.rewrite).to eq(format(form, "  query Query\n#{plugin}"))
   end
 
   it "does not infer visibility requirements from instance methods" do

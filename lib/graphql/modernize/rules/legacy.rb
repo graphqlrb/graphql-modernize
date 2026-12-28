@@ -58,13 +58,13 @@ module GraphQL
                                                   message: "Move `resolve:` logic to a resolver method manually")
           end
 
-          @generated_method_names ||= {}
-          if @generated_method_names[method_name] || hierarchy.method_defined?(context_for(node).class_name,
-                                                                               method_name)
+          class_name = context_for(node).class_name
+          @generated_methods ||= {}
+          if @generated_methods[[class_name, method_name]] || hierarchy.method_defined?(class_name, method_name)
             return add_offense(argument.location, safety: :manual,
                                                   message: "`#{method_name}` already exists; migrate manually")
           end
-          @generated_method_names[method_name] = true
+          @generated_methods[[class_name, method_name]] = true
 
           body = resolver_body(lambda_node)
           args = lambda_node.parameters.parameters.requireds[1].name

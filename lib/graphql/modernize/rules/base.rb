@@ -81,10 +81,6 @@ module GraphQL
           @context.context_at(node.location.start_offset)
         end
 
-        def graphql_kind(node)
-          context_for(node)&.graphql_kind
-        end
-
         def inside?(node, *kinds)
           context = context_for(node)
           kinds.include?(context&.graphql_kind) && !ClassHierarchy::DIRECT_KINDS.key?(context.class_name) &&

@@ -152,14 +152,10 @@ module GraphQL
                                                                node.location.start_offset)
 
           message = "Move `use GraphQL::Schema::Visibility` after root type configuration"
-          line_end = rewriter.source_file.line_end(node.location.end_offset - 1)
-          trailing = rewriter.source_file.source.byteslice(node.location.end_offset,
-                                                           line_end - node.location.end_offset).strip
-          if node.block || !standalone_line?(node) || !trailing.empty?
-            return add_offense(node.location, safety: :manual, message: message)
-          end
+          return add_offense(node.location, safety: :manual, message: message) if node.block || !standalone_line?(node)
 
-          source = rewriter.dedent(node.location.slice)
+          line_start = rewriter.source_file.line_start(node.location.start_offset)
+          source = rewriter.dedent(rewriter.source_file.source.byteslice(line_start...node.location.end_offset))
           add_offense(node.location, message: message) do |rw|
             rw.remove_line(node)
             rw.insert_into_body(context.class_node, source, position: :end)
