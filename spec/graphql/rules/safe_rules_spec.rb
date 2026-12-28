@@ -67,15 +67,16 @@ RSpec.describe "safe migration rules" do
         field :scores, types[types.Int]
         audit(types.String)
         LEGACY_TYPE = types.Int
+        field :wrapped, types.wrap(types.Int)
       end
     RUBY
     offenses, rewriter = run_rule(GraphQL::Modernize::Rules::TypesShortcut, code)
     rewritten = rewriter.rewrite(validate: :parse)
 
-    expect(offenses.map(&:safety)).to eq(%i[safe safe safe safe safe manual manual])
+    expect(offenses.map(&:safety)).to eq(%i[safe safe safe safe safe manual manual manual])
     expect(rewritten).to include("field :name, String", "field :tags, [String]", "argument :id, GraphQL::Types::ID",
                                  "type GraphQL::Types::Boolean", "types[Integer]")
-    expect(rewritten).to include("audit(types.String)", "LEGACY_TYPE = types.Int")
+    expect(rewritten).to include("audit(types.String)", "LEGACY_TYPE = types.Int", "types.wrap(types.Int)")
   end
 
   it "replaces the scalar constants that were removed" do
@@ -188,6 +189,7 @@ RSpec.describe "safe migration rules" do
     offenses, rewriter = run_rule(GraphQL::Modernize::Rules::RedundantNullTrue, code, config: config)
 
     expect(offenses.map(&:safety)).to eq(%i[manual manual manual])
+    expect(offenses.map(&:message)).to all(start_with("Keep `null: true` if the resolver class is non-null"))
     expect(rewriter.rewrite).to eq(code)
   end
 
@@ -260,6 +262,11 @@ RSpec.describe "safe migration rules" do
         "class AppSchema < ::GraphQL::Schema\n  use ::#{plugin}\nend\n",
         "class AppSchema < ::GraphQL::Schema\nend\n"
       )
+      expect_correction(
+        rule,
+        "class AppSchema < GraphQL::Schema\n  use(\n#{plugin}\n)\n  query Types::Query\nend\n",
+        "class AppSchema < GraphQL::Schema\n  query Types::Query\nend\n"
+      )
     end
 
     it "does not break a conditional #{plugin} call" do
@@ -310,6 +317,7 @@ RSpec.describe "safe migration rules" do
     offenses, rewriter = run_rule(GraphQL::Modernize::Rules::RemovedFieldOptions, code)
 
     expect(offenses.map(&:safety)).to eq([:manual])
+    expect(offenses.first.message).to eq("Remove `field:` and `function:` manually; preserve side effects")
     expect(rewriter.rewrite(validate: :parse)).to eq(code)
   end
 

@@ -26,6 +26,80 @@ RSpec.describe "advanced migration rules" do
     )
   end
 
+  it "leaves unsafe migrations unapplied by default" do
+    {
+      FunctionSuperclass: "class FindUser < GraphQL::Function\nend\n",
+      RelayMutationSuperclass: "class UpdateUser < GraphQL::Relay::Mutation\nend\n",
+      ResolveFieldOption: "class UserType < Types::BaseObject\n  " \
+                          "field :name, String, resolve: ->(obj, _args, _ctx) { obj.name }\nend\n"
+    }.each do |rule, code|
+      offenses, rewriter = run_rule(GraphQL::Modernize::Rules.const_get(rule), code)
+      expect(offenses.map { |offense| [offense.safety, offense.corrected?] }).to eq([[:unsafe, false]])
+      expect(rewriter.rewrite).to eq(code)
+    end
+  end
+
+  it "ignores code that only looks like something to migrate" do
+    schema = "class AppSchema < GraphQL::Schema\n  %s\nend\n"
+    form = "class Form\n  %s\nend\n"
+    {
+      DefineDsl: ["Factory.define(:user)\n"],
+      QueryArgumentsConstant: ["Command::Arguments.new\n"],
+      RemovedFieldOptions: [format(form, "field :name, String, field: nil")],
+      RelayMutationSuperclass: ["class Create < Types::BaseMutation\nend\n"],
+      RelayConnectionType: ["Registry.create_type(User)\n"],
+      RelayNodeField: ["Legacy::NodeField\nGraphQL::Types::Relay::Node\nform.field\nGraphQL::Relay::Node.name\n"],
+      LoadApplicationObjectFailedError: ["rescue_from Legacy::LoadApplicationObjectFailedError\n"],
+      RedundantRequiredTrue: [format(form, "argument :id, ID, required: true"),
+                              "class Input < Types::BaseInputObject\n  argument :id, ID, required: false\n  " \
+                              "argument :name, ID, required: false, required: nil\nend\n"],
+      RedundantNullTrue: [format(form, "field :id, ID, null: true"),
+                          "class UserType < Types::BaseObject\n  field :id, ID, null: false\n  " \
+                          "field :name, ID, null: false, null: nil\nend\n"],
+      ConnectionsPlugin: [format(schema, "use GraphQL::Batch")],
+      TypeIndexKeys: [format(schema, "types.possible_types"), format(form, "self.possible_types"),
+                      "#{format(schema, 'query Query')}AppSchema.execute(query)\n"],
+      RescueFrom: [format(form, "rescue_from(KeyError) { 'x' }")],
+      DefaultMaxPageSize: [format(form, "default_max_page_size 10")],
+      FieldConflicts: [format(form, "field :name")],
+      VisibilityPlugin: [format(form, "use GraphQL::Schema::Visibility\n  query Query"),
+                         "class Form\n  def self.visible?(_) = true\nend\n#{format(schema, 'query Query')}",
+                         format(schema, "use GraphQL::Schema::Warden\n  query Query"),
+                         format(schema, "use GraphQL::Schema::Visibility\n  query Query if enabled"),
+                         format(schema, "use GraphQL::Schema::Visibility\n  max_depth 5")]
+    }.each do |name, codes|
+      rule = GraphQL::Modernize::Rules.const_get(name)
+      config = GraphQL::Modernize::Config.new(apply_unsafe: true, rules: { rule.metadata.id => { "enabled" => true } })
+      codes.each do |code|
+        offenses, rewriter = run_rule(rule, code, config: config)
+        expect([name, offenses.map(&:message), rewriter.rewrite]).to eq([name, [], code])
+      end
+    end
+  end
+
+  it "keeps a function when only an unrelated class defines its methods" do
+    code = "class FindUser < GraphQL::Function\nend\nclass Job\n  def call = true\nend\n"
+    offenses, = run_rule(GraphQL::Modernize::Rules::FunctionSuperclass, code)
+
+    expect(offenses.map(&:safety)).to eq([:unsafe])
+  end
+
+  it "reports a shared Relay node field that is not alone in `add_field`" do
+    code = <<~RUBY
+      class QueryType < Types::BaseObject
+        other.add_field(GraphQL::Types::Relay::NodeField)
+        register(GraphQL::Types::Relay::NodeField)
+        add_field(GraphQL::Types::Relay::NodeField) { |field| field }
+        add_field(GraphQL::Types::Relay::NodeField, owner: self)
+      end
+    RUBY
+    config = GraphQL::Modernize::Config.new(apply_unsafe: true)
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::RelayNodeField, code, config: config)
+
+    expect(offenses.map(&:safety)).to eq(%i[manual] * 4)
+    expect(rewriter.rewrite).to eq(code)
+  end
+
   it "leaves functions with logic of their own or in a subclass for manual migration" do
     config = GraphQL::Modernize::Config.new(apply_unsafe: true)
     [
@@ -191,6 +265,51 @@ RSpec.describe "advanced migration rules" do
     expect_correction(GraphQL::Modernize::Rules::ResolveFieldOption, before, after, config: config)
   end
 
+  it "converts resolve lambdas that leave parameters unused or call other methods" do
+    config = GraphQL::Modernize::Config.new(apply_unsafe: true)
+    before = <<~RUBY
+      module Named
+        include GraphQL::Schema::Interface
+        field :viewer, String, resolve: ->(_, _, ctx) { ctx[:viewer] }
+        field :size, String, resolve: ->(obj, args, _ctx) { obj.public_send(:size, 1) + obj.count(:all) + args[:size] }
+        def helper = true
+      end
+    RUBY
+    after = <<~RUBY
+      module Named
+        include GraphQL::Schema::Interface
+        field :viewer, String
+        field :size, String
+        def helper = true
+
+        def viewer(**)
+          context[:viewer]
+        end
+
+        def size(**args)
+          object.public_send(:size, 1) + object.count(:all) + args[:size]
+        end
+      end
+    RUBY
+
+    expect_correction(GraphQL::Modernize::Rules::ResolveFieldOption, before, after, config: config)
+  end
+
+  it "converts only one of two fields with the same name" do
+    config = GraphQL::Modernize::Config.new(apply_unsafe: true)
+    code = <<~RUBY
+      class UserType < Types::BaseObject
+        field :name, String, resolve: ->(obj, _args, _ctx) { obj.first }
+        field :name, String, resolve: ->(obj, _args, _ctx) { obj.last }
+      end
+    RUBY
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::ResolveFieldOption, code, config: config)
+
+    expect(offenses.map(&:message))
+      .to eq(["Move `resolve:` to the `name` method", "`name` already exists; migrate manually"])
+    expect(rewriter.rewrite(validate: :parse).scan("def name").length).to eq(1)
+  end
+
   it "downgrades resolve forms that cannot be converted without changing semantics" do
     detected = [
       "resolve: -> { 1 }",
@@ -215,6 +334,12 @@ RSpec.describe "advanced migration rules" do
       "resolve: ->(obj, args, ctx) { obj = obj.parent; obj.name }",
       "resolve: ->(obj, args, ctx) { object = obj.parent; ctx[object.id] }",
       "resolve: ->(obj, args, ctx) { context = ctx.merge(admin: true); obj.name if context[:admin] }",
+      "resolve: ->(obj, args, ctx) { ctx = ctx.dup; obj.label(ctx) }",
+      "resolve: ->(_args, _args, ctx) { _args[:id] }",
+      "resolve: ->(obj, _args, _args) { _args[:id] }",
+      "method: :title, resolve: ->(obj, args, ctx) { obj.name }",
+      "resolve: ->(obj, args, ctx) { obj.name }, resolver_method: :title",
+      "hash_key: :title, resolve: ->(obj, args, ctx) { obj.name }",
       "resolve: ->(obj, args, ctx) { super() }",
       "resolve: ->(obj, args, ctx) { next obj.name }",
       "resolve: ->(obj, args, ctx) {\n      # keep this comment\n      obj.name\n    }"
@@ -226,6 +351,12 @@ RSpec.describe "advanced migration rules" do
       expect(offenses.first.safety).to eq(:manual)
       expect(rewriter.rewrite).to eq(code)
     end
+
+    outer = "class UserType < Types::BaseObject\n  prefix = 'x'\n  " \
+            "field :name, String, resolve: ->(obj, _args, _ctx) { prefix + obj.name }\nend\n"
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::ResolveFieldOption, outer)
+    expect(offenses.map(&:safety)).to eq([:manual])
+    expect(rewriter.rewrite).to eq(outer)
 
     %i[object context initialize raw_value class hash method].each do |field_name|
       code = "class UserType < Types::BaseObject\n  field :#{field_name}, String, " \
@@ -327,8 +458,19 @@ RSpec.describe "advanced migration rules" do
       rewritten = result.files.find { |file| file.source_file.path == schema }.rewritten
 
       expect(rewritten).to include("query Types::Query\n  use GraphQL::Schema::Visibility, migration_errors: true")
-      expect(result.files.flat_map(&:offenses).map(&:rule_id)).to eq(["GQLM307"])
+      expect(result.files.flat_map(&:offenses).map(&:message))
+        .to eq(["visible? (#{type}:2) requires a Visibility plugin"])
     end
+  end
+
+  it "adds Visibility next to other plugins with the configured migration errors" do
+    code = "class UserType < Types::BaseObject\n  def self.visible?(_ctx) = true\nend\n" \
+           "class AppSchema < GraphQL::Schema\n  use GraphQL::Batch\nend\n"
+    config = GraphQL::Modernize::Config.new(apply_unsafe: true, rules: { "GQLM307" => { "migration_errors" => false } })
+    _offenses, rewriter = run_rule(GraphQL::Modernize::Rules::VisibilityPlugin, code, config: config)
+
+    expect(rewriter.rewrite(validate: :parse))
+      .to end_with("  use GraphQL::Batch\n  use GraphQL::Schema::Visibility, migration_errors: false\nend\n")
   end
 
   it "does not infer application visibility requirements from framework definitions" do
@@ -391,6 +533,7 @@ RSpec.describe "advanced migration rules" do
       end
 
       class AppSchema < GraphQL::Schema
+        use GraphQL::Batch
         use GraphQL::Schema::Visibility if enabled
         complexity_cost_calculation_mode :legacy if enabled
       end
@@ -436,10 +579,20 @@ RSpec.describe "advanced migration rules" do
     expect(offenses.map(&:safety)).to eq([:manual])
     expect(rewriter.rewrite).to eq(conditional)
 
-    commented = before.sub("preload: true", "preload: true # keep")
-    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::VisibilityPlugin, commented, config: config)
-    expect(offenses.map(&:safety)).to eq([:manual])
-    expect(rewriter.rewrite).to eq(commented)
+    ["use GraphQL::Schema::Visibility, preload: true # keep", "setup; use GraphQL::Schema::Visibility, preload: true",
+     "use(GraphQL::Schema::Visibility) { setup }"].each do |plugin|
+      code = before.sub("use GraphQL::Schema::Visibility, preload: true", plugin)
+      offenses, rewriter = run_rule(GraphQL::Modernize::Rules::VisibilityPlugin, code, config: config)
+      expect(offenses.map { |offense| [offense.safety, offense.message] })
+        .to eq([[:manual, "Move `use GraphQL::Schema::Visibility` after root type configuration"]])
+      expect(rewriter.rewrite).to eq(code)
+    end
+
+    multiline = before.sub("use GraphQL::Schema::Visibility, preload: true", "use(\nGraphQL::Schema::Visibility\n)")
+    _offenses, rewriter = run_rule(GraphQL::Modernize::Rules::VisibilityPlugin, multiline, config: config)
+    expect(rewriter.rewrite(validate: :parse).lines.map(&:strip))
+      .to eq(["class AppSchema < GraphQL::Schema", "query Types::Query",
+              "use(", "GraphQL::Schema::Visibility", ")", "end"])
   end
 
   it "removes each obsolete pagination setting" do
@@ -450,8 +603,8 @@ RSpec.describe "advanced migration rules" do
     first, first_rewriter = run_rule(GraphQL::Modernize::Rules::BidirectionalPagination, code)
     second, second_rewriter = run_rule(GraphQL::Modernize::Rules::DefaultNodesField, first_rewriter.rewrite)
 
-    expect(first.map(&:rule_id)).to eq(["GQLM305"])
-    expect(second.map(&:rule_id)).to eq(["GQLM306"])
+    expect(first.map(&:message)).to eq(["Remove the obsolete `bidirectional_pagination` setting"])
+    expect(second.map(&:message)).to eq(["Remove the obsolete `default_nodes_field` setting"])
     expect(second_rewriter.rewrite).to eq("")
 
     root_qualified = "::GraphQL::Relay::ConnectionType.default_nodes_field = true\n"
@@ -628,26 +781,28 @@ RSpec.describe "advanced migration rules" do
   }.each do |rule, (id, behavior)|
     it "asks for a policy for #{behavior} until the schema has the setting" do
       ids = ["", "  def self.legacy_invalid_#{behavior}(*) = nil\n",
-             "  allow_legacy_invalid_#{behavior} false\n", "  allow_legacy_invalid_#{behavior}(true)\n"].map do |body|
+             "  query Types::Query\n", "  allow_legacy_invalid_#{behavior} false\n",
+             "  allow_legacy_invalid_#{behavior}(true)\n"].map do |body|
         code = "class AppSchema < GraphQL::Schema\n#{body}end\n"
         run_rule(GraphQL::Modernize::Rules.const_get(rule), code).first.map(&:rule_id)
       end
 
-      expect(ids).to eq([[id], [id], [], []])
+      expect(ids).to eq([[id], [id], [id], [], []])
     end
   end
 
   it "only reports type index access on known schemas" do
     code = <<~RUBY
       class AppSchema < GraphQL::Schema
+        self.references_to
       end
       AppSchema.possible_types
       FakeSchema.references_to
     RUBY
     offenses, = run_rule(GraphQL::Modernize::Rules::TypeIndexKeys, code)
 
-    expect(offenses.map(&:message)).to contain_exactly(/Return keys/)
-    expect(offenses.first.location.slice).to eq("AppSchema.possible_types")
+    expect(offenses.map(&:message)).to all(match(/Return keys/))
+    expect(offenses.map { |offense| offense.location.slice }).to eq(["self.references_to", "AppSchema.possible_types"])
   end
 
   it "keeps modernize rules opt-in" do
@@ -690,6 +845,7 @@ RSpec.describe "advanced migration rules" do
       initializers = ["(*args, #{name}: false, **options) = super", "(*args, #{name}:, **options) = super",
                       "(**options) = super(**options.reverse_merge(#{name}: false))",
                       "(**options)\n    options[:#{name}] ||= false\n    super\n  end",
+                      "(**options)\n    options[:#{name}] = false\n    super\n  end",
                       "(*args, **options) = super # #{name}", "(*args, #{name}: true, **options) = super",
                       "(**options)\n    options[:#{name}] = true if options[:open]\n    super\n  end"]
       results = initializers.map do |initializer|
@@ -707,7 +863,7 @@ RSpec.describe "advanced migration rules" do
         [offenses.map(&:safety), rewriter.rewrite.include?("#{definition}, #{option}")]
       end
 
-      expect(results).to eq(([[[:manual], true]] * 4) + ([[[:safe], false]] * 3))
+      expect(results).to eq(([[[:manual], true]] * 5) + ([[[:safe], false]] * 3))
     end
   end
 end
