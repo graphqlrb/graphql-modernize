@@ -12,6 +12,15 @@ RSpec.describe GraphQL::Modernize::CLI do
     [status, out.string, err.string]
   end
 
+  it "prints its version and its commands" do
+    %w[version --version -v].each { |argument| expect(invoke(argument)).to eq([0, "#{GraphQL::Modernize::VERSION}\n", ""]) }
+    %w[help --help -h].each do |argument|
+      status, output, = invoke(argument)
+      expect([status, *described_class::COMMANDS.reject { |command| output.include?("  #{command} ") }]).to eq([0])
+    end
+    expect(invoke("run", "--help")[1]).to include("--write")
+  end
+
   it "runs a dry-run and emits machine-readable output" do
     Dir.mktmpdir do |root|
       FileUtils.mkdir_p(File.join(root, "app/graphql"))

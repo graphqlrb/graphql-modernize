@@ -7,6 +7,18 @@ module GraphQL
   module Modernize
     class CLI
       COMMANDS = %w[run list explain doctor version].freeze
+      HELP = <<~TEXT
+        Usage: graphql-modernize COMMAND [options]
+
+        Commands:
+          run [PATHS...]     Detect migrations and optionally rewrite files (default)
+          list               List available rules and safety levels
+          explain RULE_ID    Show rule details and migration guidance
+          doctor             Validate configuration and detected inputs
+          version            Print the installed version
+
+        Run `graphql-modernize run --help` to see the options of `run`.
+      TEXT
       PACKAGE_ROOT = File.expand_path("../../..", __dir__)
 
       def self.start(arguments = ARGV, out: $stdout, err: $stderr)
@@ -20,6 +32,9 @@ module GraphQL
       end
 
       def start
+        return help if @arguments.one? && %w[help --help -h].include?(@arguments.first)
+
+        @arguments[0] = "version" if %w[--version -v].include?(@arguments.first)
         command = COMMANDS.include?(@arguments.first) ? @arguments.shift : "run"
         public_send(command)
       rescue StandardError => e
@@ -97,6 +112,11 @@ module GraphQL
       end
 
       private
+
+      def help
+        @out.puts(HELP)
+        0
+      end
 
       def run_parser(options)
         OptionParser.new do |opts|

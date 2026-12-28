@@ -35,6 +35,8 @@
   `subscription:`. Removing it made the field non-null if the class was.
 - GQLM401 and GQLM402 remove nothing if a custom argument or field class uses
   `required` or `null` in its `initialize`, because it may change the default.
+- `graphql-modernize --version` prints the version instead of "version unknown",
+  and `--help` lists the commands.
 - A target version such as `2.6` stands for the newest 2.6.x. It stopped with an
   error if `Gemfile.lock` had 2.6.17, and skipped the rules for 2.6.13.
 - GQLM104 ignores calls with positional arguments, which the removed `to_graphql`
