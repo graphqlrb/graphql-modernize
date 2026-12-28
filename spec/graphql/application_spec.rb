@@ -4,6 +4,13 @@ require "tmpdir"
 require "fileutils"
 
 RSpec.describe GraphQL::Modernize::Application do
+  def child?(pid)
+    Process.wait(pid, Process::WNOHANG)
+    true
+  rescue Errno::ECHILD
+    false
+  end
+
   it "processes independent files in workers and preserves the original diff base" do
     Dir.mktmpdir do |root|
       FileUtils.mkdir_p(File.join(root, "app/graphql"))
@@ -28,10 +35,42 @@ RSpec.describe GraphQL::Modernize::Application do
       paths = Array.new(5) { |index| File.join(dir, "type_#{index}.rb") }
       paths.each { |path| File.write(path, "x = 1\n") }
       config = GraphQL::Modernize::Config.new(root: dir)
-      allow(Process).to receive(:fork).and_call_original
-      result = described_class.new(config: config, rules: [], jobs: 2).run(paths)
-      expect(result.files.map { |file| file.source_file.path }).to eq(paths)
-      expect(Process).to have_received(:fork).at_most(:twice)
+      forks = [[1, 5], [2, 5], [2, 2], [3, 1], [2, 0]].map do |jobs, count|
+        pids = []
+        allow(Process).to(receive(:fork).and_wrap_original do |fork, &worker|
+          fork.call(&worker).tap { |pid| pids << pid }
+        end)
+        result = described_class.new(config: config, rules: [], jobs: jobs).run(paths.first(count))
+        expect(result.files.map { |file| file.source_file.path }).to eq(paths.first(count))
+        expect(pids).to all(satisfy { |pid| !child?(pid) })
+        pids.length
+      end
+      expect(forks).to eq([0, 2, 2, 1, 0])
+
+      allow(Process).to receive(:respond_to?).and_call_original
+      allow(Process).to receive(:respond_to?).with(:fork).and_return(false)
+      expect(Process).not_to receive(:fork)
+      expect(described_class.new(config: config, rules: [], jobs: 2).run(paths).files.length).to eq(5)
+    end
+  end
+
+  it "passes on the error of a worker, and does not wait for one that died" do
+    failing, dying = [-> { raise "boom" }, -> { exit!(1) }].each_with_index.map do |reaction, index|
+      Class.new(GraphQL::Modernize::Rules::Base) do
+        rule id: "GQLM99#{index + 2}", safety: :safe, summary: "test failing worker"
+        node_pattern :class_node, "(class_node)"
+        define_method(:on_match) { |_node, _captures| reaction.call }
+      end
+    end
+
+    Dir.mktmpdir do |root|
+      path = File.join(root, "type.rb")
+      File.write(path, "class Type; end\n")
+      config = GraphQL::Modernize::Config.new(root: root)
+
+      expect { described_class.new(config: config, rules: [failing], jobs: 2).run([path]) }
+        .to raise_error(GraphQL::Modernize::Error, "worker failed: RuntimeError: boom")
+      expect { described_class.new(config: config, rules: [dying], jobs: 2).run([path]) }.to raise_error(EOFError)
     end
   end
 
@@ -85,17 +124,49 @@ RSpec.describe GraphQL::Modernize::Application do
       config = GraphQL::Modernize::Config.new(root: root)
 
       expect { described_class.new(config: config, rules: [bad_rule], jobs: 1).run([path]) }
-        .to raise_error(GraphQL::Modernize::Error, /type\.rb; rules=GQLM998; edits=.*issue/)
+        .to raise_error(GraphQL::Modernize::Error, /type\.rb; rules=GQLM998; edits=\[13\.\.\.30="\("\]; .*issue/)
     end
   end
 
   it "refuses writes when Git cannot inspect the working tree" do
     success = instance_double(Process::Status, success?: true)
     failure = instance_double(Process::Status, success?: false)
-    allow(Open3).to receive(:capture3).and_return(["true\n", "", success], ["", "broken index", failure])
-
     application = described_class.new(config: GraphQL::Modernize::Config.new, rules: [], jobs: 1)
-    expect { application.ensure_write_safe! }.to raise_error(GraphQL::Modernize::Error, /broken index/)
+    answers = [["true\n", "", success], ["", "", success], ["#{Dir.pwd}\n", "", success]]
+    ["inspect the Git working tree", "determine the Git working tree root", "inspect Git-tracked files"]
+      .each.with_index(1) do |action, index|
+        allow(Open3).to receive(:capture3).and_return(*answers.first(index), ["", "broken index\n", failure])
+        expect { application.ensure_write_safe! }
+          .to raise_error(GraphQL::Modernize::Error, "Unable to #{action}: broken index")
+      end
+  end
+
+  it "writes only the files that change" do
+    Dir.mktmpdir do |root|
+      changed, unchanged = %w[changed.rb unchanged.rb].map { |name| File.join(root, name) }
+      File.write(changed, "GraphQL::ID_TYPE\n")
+      File.write(unchanged, "GraphQL::Types::ID\n")
+      [changed, unchanged].each { |path| File.utime(0, 0, path) }
+      application = described_class.new(config: GraphQL::Modernize::Config.new(root: root),
+                                        rules: [GraphQL::Modernize::Rules::ScalarConstant], jobs: 1)
+      application.write(application.run([changed, unchanged]))
+
+      expect(File.read(changed)).to eq("GraphQL::Types::ID\n")
+      expect(File.mtime(changed)).to be > Time.at(0)
+      expect(File.mtime(unchanged)).to eq(Time.at(0))
+    end
+  end
+
+  it "keeps corrected and unresolved offenses of the same file" do
+    Dir.mktmpdir do |root|
+      path = File.join(root, "type.rb")
+      File.write(path, "GraphQL::ID_TYPE\nGraphQL::ID_TYPE.to_non_null_type\n")
+      result = described_class.new(config: GraphQL::Modernize::Config.new(root: root),
+                                   rules: [GraphQL::Modernize::Rules::ScalarConstant], jobs: 1).run([path])
+
+      expect(result.files.first.offenses.map { |offense| [offense.location.start_line, offense.corrected?] })
+        .to eq([[1, true], [2, false]])
+    end
   end
 
   it "refuses writes in a bare Git repository" do
