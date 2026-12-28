@@ -30,6 +30,15 @@ RSpec.describe GraphQL::Modernize::Config do
     end
   end
 
+  it "reads a short target version as the newest release of that series" do
+    config = described_class.new(from_version: "2.6.17", target_version: "2.6")
+
+    expect(%w[2.0.0 2.6.13 2.7.0 3.0].select { |version| config.target_reaches?(version) }).to eq(%w[2.0.0 2.6.13])
+    expect(described_class.new(from_version: "2.5", target_version: "2.6.0").target_reaches?("2.6.13")).to be(false)
+    expect { described_class.new(from_version: "2.6.17", target_version: "2.6.5") }
+      .to raise_error(GraphQL::Modernize::Error, /2\.6\.17.*2\.6\.5/)
+  end
+
   it "rejects malformed nested settings and versions" do
     expect { described_class.new(base_classes: { object: "BaseObject" }) }
       .to raise_error(GraphQL::Modernize::Error, /base_classes/)

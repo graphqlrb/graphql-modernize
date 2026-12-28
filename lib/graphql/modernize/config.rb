@@ -57,8 +57,9 @@ module GraphQL
         @apply_unsafe = apply_unsafe
         @from_version = from_version || locked_graphql_version
         @target_version = target_version || locked_graphql_version
-        if @from_version && @target_version && Gem::Version.new(@from_version) > Gem::Version.new(@target_version)
-          raise Error, "from_version must be less than or equal to target_version"
+        if @from_version && !target_reaches?(@from_version)
+          raise Error, "from_version (#{@from_version}) must be less than or equal to " \
+                       "target_version (#{@target_version})"
         end
 
         @require_suppression_reason = require_suppression_reason
@@ -74,6 +75,14 @@ module GraphQL
 
       def rule_options(rule_id)
         rules.fetch(rule_id, {})
+      end
+
+      # A target of 2.6 stands for the newest 2.6.x.
+      def target_reaches?(version)
+        return true unless target_version
+
+        target = Gem::Version.new(target_version)
+        Gem::Version.new(Gem::Version.new(version).segments.first(target.segments.length).join(".")) <= target
       end
 
       private

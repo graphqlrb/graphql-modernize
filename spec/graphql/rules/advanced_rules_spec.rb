@@ -98,6 +98,13 @@ RSpec.describe "advanced migration rules" do
     end
   end
 
+  it "reports only the legacy conversion calls that GraphQL-Ruby had" do
+    code = "to_graphql(node)\ntype.graphql_definition(silence_deprecation_warning: true)\n"
+    offenses, = run_rule(GraphQL::Modernize::Rules::DeprecatedDefinitionCall, code)
+
+    expect(offenses.map { |offense| offense.location.start_line }).to eq([2])
+  end
+
   it "does not report legacy conversion internals on framework base classes" do
     code = <<~RUBY
       module GraphQL

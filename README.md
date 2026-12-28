@@ -138,7 +138,7 @@ iterations: 3
 | Option | Default | Description |
 |--------|---------|-------------|
 | `from_version` | `Gemfile.lock` | Current graphql-ruby version |
-| `target_version` | `Gemfile.lock` | Target graphql-ruby version |
+| `target_version` | `Gemfile.lock` | Target graphql-ruby version. `2.6` stands for the newest 2.6.x |
 | `ruby_version` | Current parser default | Ruby syntax version passed to astel |
 | `include` | GraphQL paths under `app/` and `lib/` | Ruby file patterns to inspect |
 | `exclude` | `vendor/**/*`, `tmp/**/*` | Paths excluded from inspection |

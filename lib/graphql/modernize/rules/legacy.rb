@@ -239,6 +239,8 @@ module GraphQL
 
         def on_match(node, _captures)
           return unless %i[to_graphql graphql_definition].include?(node.name)
+          # The removed methods took no positional arguments.
+          return if node.arguments&.arguments&.any? { |argument| !argument.is_a?(Prism::KeywordHashNode) }
 
           context = context_for(node)
           return if context && ClassHierarchy::DIRECT_KINDS.key?(context.class_name)

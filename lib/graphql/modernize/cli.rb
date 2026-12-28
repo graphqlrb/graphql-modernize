@@ -132,12 +132,9 @@ module GraphQL
         rules = options[:only] ? options[:only].map { |id| RuleRegistry.fetch(id) }.uniq : RuleRegistry.all
         excluded = Array(options[:except]).map { |id| RuleRegistry.fetch(id).metadata.id }
         rules = rules.reject { |rule| excluded.include?(rule.metadata.id) }
-        return rules unless config.target_version
-
-        target = Gem::Version.new(config.target_version)
         rules.select do |rule|
           boundary = rule.metadata.since || rule.metadata.removed_in
-          !boundary || target >= Gem::Version.new(boundary)
+          !boundary || config.target_reaches?(boundary)
         end
       end
 
