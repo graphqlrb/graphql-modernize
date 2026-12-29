@@ -59,6 +59,14 @@
 - Annotations of `--format github` show `property:` instead of `property%3A`.
 - Columns count characters instead of bytes, so they are right after text such as
   `"名前"`.
+- Rules check the interfaces that include an interface of the application, such as
+  `include Types::BaseInterface`. They checked only modules that include
+  `GraphQL::Schema::Interface` itself, so most interfaces were skipped. They
+  also check subclasses of `GraphQL::Types::Relay::BaseConnection` and
+  `BaseEdge`.
+- GQLM402 also removes `null: true` from the fields of mutations and
+  subscriptions.
+- GQLM204 says to generate the base connection if the application has none.
 
 ## 0.1.0 - 2026-08-31
 

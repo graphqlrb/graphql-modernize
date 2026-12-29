@@ -106,7 +106,7 @@ module GraphQL
       end
     end
 
-    class ClassHierarchy
+    module BaseKinds
       DIRECT_KINDS = {
         "GraphQL::Schema::Object" => :object,
         "GraphQL::Schema::InputObject" => :input_object,
@@ -116,16 +116,24 @@ module GraphQL
         "GraphQL::Schema::Mutation" => :mutation,
         "GraphQL::Schema::RelayClassicMutation" => :mutation,
         "GraphQL::Schema::Subscription" => :subscription,
+        "GraphQL::Types::Relay::BaseConnection" => :object,
+        "GraphQL::Types::Relay::BaseEdge" => :object,
+        "GraphQL::Schema::Interface" => :interface,
         "GraphQL::Schema" => :schema
       }.freeze
       SUFFIX_KINDS = {
         "BaseObject" => :object,
         "BaseInputObject" => :input_object,
         "BaseEnum" => :enum,
+        "BaseInterface" => :interface,
         "BaseUnion" => :union,
         "BaseResolver" => :resolver,
         "BaseMutation" => :mutation
       }.freeze
+    end
+
+    class ClassHierarchy
+      include BaseKinds
 
       attr_reader :declarations
 
@@ -136,14 +144,20 @@ module GraphQL
         @declarations = {}
         @declared_names = {}
         @superclasses = {}
-        @interface_names = {}
+        @includes = Hash.new { |hash, name| hash[name] = [] }
         @visible_definitions = []
         @calls = Hash.new { |hash, name| hash[name] = [] }
         @methods = Hash.new { |hash, name| hash[name] = {} }
         @class_methods = Hash.new { |hash, name| hash[name] = {} }
       end
 
-      def build(source_files) = tap { source_files.each { |source_file| index(source_file) } }
+      def build(source_files)
+        source_files.each { |source_file| index(source_file) }
+        loop do
+          found = @includes.select { |name, names| !@superclasses[name] && inherit_interface(name, names) }
+          return self if found.empty?
+        end
+      end
 
       def resolve_kind(class_name)
         name = normalize(class_name)
@@ -214,10 +228,7 @@ module GraphQL
         calls = scan.calls
         methods = scan.method_nodes
         singleton_classes = scan.singleton_classes
-        includes = calls.select do |node|
-          node.name == :include &&
-            node.arguments&.arguments&.any? { |arg| constant_name(arg) == "GraphQL::Schema::Interface" }
-        end
+        includes = calls.select { |node| node.name == :include }
 
         body_statements = MethodDeclarations.body_statements(nodes.map(&:first) + singleton_classes)
         includes.select! { |call| body_statements.key?(call) }
@@ -258,7 +269,8 @@ module GraphQL
         end
         includes.each do |call|
           owner = owner_for(entries, call)
-          @interface_names[owner.name] = true if owner&.module_node
+          names = call.arguments&.arguments.to_a.select { |argument| constant_name(argument) }.map(&:slice)
+          @includes[owner.name].concat(names) if owner&.module_node
         end
         calls.each do |call|
           owner = owner_for(entries, call)
@@ -295,9 +307,20 @@ module GraphQL
         end
       end
 
-      def resolve_superclass(name)
-        superclass = @superclasses[name]
-        return "" unless superclass
+      # An interface takes the place of a superclass in the modules that include it.
+      def inherit_interface(name, included)
+        interface = included.map { |module_name| lookup(name, module_name) }.find { |found| interface?(found) }
+        @superclasses[name] = "::#{interface}" if interface
+      end
+
+      def interface?(name)
+        direct_kind(name) == :interface || (@includes.key?(name) && @superclasses.key?(name))
+      end
+
+      def resolve_superclass(name) = (superclass = @superclasses[name]) ? lookup(name, superclass) : ""
+
+      # The full name of a constant that the class or module names.
+      def lookup(name, superclass)
         return normalize(superclass) if superclass.start_with?("::")
 
         namespace = name.split("::")[0...-1]
@@ -315,7 +338,7 @@ module GraphQL
       def first_argument(call) = (arg = call.arguments&.arguments&.first) && (constant_name(arg) || arg.location.slice)
 
       def direct_kind(name)
-        DIRECT_KINDS[name] || @configured_kinds[name] || (@interface_names[name] && :interface) ||
+        DIRECT_KINDS[name] || @configured_kinds[name] ||
           SUFFIX_KINDS.find { |suffix, _kind| name.end_with?(suffix) }&.last
       end
 

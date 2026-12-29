@@ -1,7 +1,7 @@
 # GQLM402 — redundant `null: true`
 
 Safety: safe, disabled by default. Removes `null: true`, the field default
-since 1.13. Enable this rule explicitly when the style-only diff is acceptable.
+since 1.13, also from the fields of mutations and subscriptions. Enable this rule explicitly when the style-only diff is acceptable.
 Calls containing dynamic keyword expansion (`**options`) are left unchanged
 for manual resolution, as are duplicate `null:` options. So are fields with
 `resolver:`, `mutation:` or `subscription:`, where `null: true` overrides the

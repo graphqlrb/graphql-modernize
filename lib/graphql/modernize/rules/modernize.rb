@@ -47,7 +47,7 @@ module GraphQL
         node_pattern :call_node, "(call_node receiver: nil name: :field)"
 
         def on_match(node, _captures)
-          return unless inside?(node, :object, :interface)
+          return unless inside?(node, :object, :interface, :mutation, :subscription)
 
           arguments = keyword_arguments(node, :null)
           return if arguments.empty?

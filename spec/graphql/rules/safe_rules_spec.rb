@@ -176,6 +176,26 @@ RSpec.describe "safe migration rules" do
     end
   end
 
+  it "removes null: true from the fields of mutations and subscriptions" do
+    config = GraphQL::Modernize::Config.new(root: "/", rules: { "GQLM402" => { "enabled" => true } })
+    bases = %w[Mutations::BaseMutation GraphQL::Schema::RelayClassicMutation GraphQL::Schema::Subscription]
+
+    results = [*bases, "GraphQL::Schema::Resolver"].map do |base|
+      code = <<~RUBY
+        class Create < #{base}
+          type Item, null: true
+          field :item, Item, null: true
+          field :id, ID, null: false
+        end
+      RUBY
+      _, rewriter = run_rule(GraphQL::Modernize::Rules::RedundantNullTrue, code, config: config)
+      rewriter.rewrite.lines[1..3].map(&:strip)
+    end
+
+    changed = ["type Item, null: true", "field :item, Item", "field :id, ID, null: false"]
+    expect(results).to eq([changed, changed, changed, [changed[0], "field :item, Item, null: true", changed[2]]])
+  end
+
   it "keeps null: true where it may override a resolver class" do
     code = <<~RUBY
       class MutationType < Types::BaseObject

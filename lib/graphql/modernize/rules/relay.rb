@@ -69,7 +69,8 @@ module GraphQL
         def on_match(node, _captures)
           return unless constant_source(node.superclass) == "GraphQL::Types::Relay::BaseConnection"
 
-          add_offense(node.superclass.location, message: "Inherit from the application's `Types::BaseConnection`")
+          add_offense(node.superclass.location,
+                      message: "Inherit from the application's `Types::BaseConnection`; generate it if there is none")
         end
       end
 

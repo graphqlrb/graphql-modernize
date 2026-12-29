@@ -100,6 +100,59 @@ RSpec.describe GraphQL::Modernize::ClassHierarchy do
     expect(hierarchy.resolve_kind("Helper")).to be_nil
   end
 
+  it "takes a module that includes an interface for an interface, in any order and depth" do
+    files = [<<~RUBY, <<~RUBY, <<~RUBY]
+      module Types::Deep
+        include Comparable, Named
+      end
+      class Types::User < Types::BaseObject
+        include Types::Named
+      end
+      class Plain
+        include Types::Named
+      end
+    RUBY
+      module Types
+        module Named
+          include Types::Helper
+          include Interface
+          def title = 1
+        end
+      end
+      module Unseen
+        include Other::BaseInterface
+      end
+    RUBY
+      module Types::Interface
+        include ::GraphQL::Schema::Interface
+      end
+      module Types::Helper
+        include Comparable
+      end
+      module One
+        include Two
+      end
+      module Two
+        include One
+      end
+    RUBY
+    hierarchy = described_class.new.build(files.map { |code| source(code) })
+
+    interfaces = %w[Types::Deep Types::Named Types::Interface Unseen]
+    expect(interfaces.map { |name| hierarchy.resolve_kind(name) }).to all(eq(:interface))
+    expect(%w[Types::Helper One Two Plain].map { |name| hierarchy.resolve_kind(name) }).to all(be_nil)
+    expect(hierarchy.resolve_kind("Types::User")).to eq(:object)
+    expect(hierarchy.method_defined?("Types::Deep", :title)).to be(true)
+  end
+
+  it "knows the connection and edge classes of GraphQL-Ruby" do
+    names = %w[GraphQL::Types::Relay::BaseConnection GraphQL::Types::Relay::BaseEdge]
+    code = names.each_with_index.map { |name, index| "class C#{index} < #{name}\nend\n" }.join
+    hierarchy = described_class.new.build([source(code)])
+
+    expect([hierarchy.resolve_kind("C0"), hierarchy.resolve_kind("C1")]).to eq(%i[object object])
+  end
+
   it "finds methods that macros define under their first name" do
     types = source(<<~RUBY)
       class UserType < Types::BaseObject
