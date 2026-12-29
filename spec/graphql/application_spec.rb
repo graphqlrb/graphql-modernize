@@ -225,7 +225,8 @@ RSpec.describe GraphQL::Modernize::Application do
       path = File.join(root, "type.rb")
       File.write(path, <<~RUBY)
         class Type < Types::BaseObject
-          field :name, String, property: :name, field: nil, null: true
+          field :name, String, property: :name, # why
+                field: nil, function: nil, null: true
         end
       RUBY
       config = GraphQL::Modernize::Config.new(
@@ -253,8 +254,8 @@ RSpec.describe GraphQL::Modernize::Application do
       path = File.join(root, "type.rb")
       File.write(path, <<~RUBY)
         class Type < Types::BaseObject
-          field :name, String, resolve: ->(obj, _args, _ctx) { obj.name },
-                property: :name, field: nil, null: true
+          field :name, String, property: :name, # why
+                field: nil, function: nil, null: true, resolve: ->(obj, _args, _ctx) { obj.name }
         end
       RUBY
       config = GraphQL::Modernize::Config.new(

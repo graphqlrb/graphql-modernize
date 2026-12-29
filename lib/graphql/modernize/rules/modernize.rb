@@ -34,7 +34,7 @@ module GraphQL
           end
 
           add_offense(argument.location, message: "Remove the default `required: true` option") do |rw|
-            rw.remove_keyword_argument(node, :required)
+            remove_options(rw, node, arguments)
           end
         end
       end
@@ -76,7 +76,7 @@ module GraphQL
           end
 
           add_offense(argument.location, message: "Remove the default `null: true` option") do |rw|
-            rw.remove_keyword_argument(node, :null)
+            remove_options(rw, node, arguments)
           end
         end
       end

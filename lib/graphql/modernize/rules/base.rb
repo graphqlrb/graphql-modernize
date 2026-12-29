@@ -73,6 +73,64 @@ module GraphQL
           offense
         end
 
+        def remove_options(rewriter, node, options)
+          # The next iteration removes the others.
+          options = options.last(1) if node.arguments.location.slice.match?(/#|<</)
+          hash = keyword_hashes(node).find { |keywords| keywords.elements.include?(options.first) }
+          return remove_option(rewriter, node, hash, options.first) if options.one?
+          return rewriter.remove_list_elements(hash, options) if options.length < hash.elements.length
+
+          sole = node.arguments.arguments.one? && !node.opening_loc
+          return rewriter.remove(node.message_loc.end_offset...hash.location.end_offset) if sole
+
+          rewriter.remove_list_element(node.arguments, hash)
+        end
+
+        def remove_option(rewriter, node, hash, option)
+          elements = node.arguments.arguments.flat_map { |argument| argument.equal?(hash) ? hash.elements : [argument] }
+          elements << node.block if node.block.is_a?(Prism::BlockArgumentNode)
+          index = elements.index(option)
+          following = elements[index + 1]
+          return remove_before(rewriter, option, following) if following
+          return if index.positive? && remove_last_line(rewriter, elements[index - 1], option)
+
+          rewriter.remove_keyword_argument(node, option.key.unescaped.to_sym)
+        end
+
+        def remove_before(rewriter, option, following)
+          from = option.location.start_offset
+          to = option.location.end_offset
+          comment = rewriter.source_file.comments.find do |item|
+            (to...following.location.start_offset).cover?(item.location.start_offset)
+          end
+          # A comment after an option can describe the next one, so it stays.
+          [comment, following].compact.each do |item|
+            stop = item.location.start_offset
+            return rewriter.remove(from...stop) if source_between(to, stop).strip == ","
+          end
+
+          # The text of a heredoc is between them.
+          from -= 1 while [32, 9].include?(rewriter.source_file.source.getbyte(from - 1))
+          rewriter.remove(from..(to + source_between(to, following.location.start_offset).b.index(",")))
+        end
+
+        # The line before the last option can end with a comment or the terminator of a heredoc. What follows the
+        # option, such as `do` or `)`, then goes to the place of the comma before it.
+        def remove_last_line(rewriter, previous, option)
+          source = rewriter.source_file.source
+          from = previous.location.end_offset
+          between = source_between(from, option.location.start_offset)
+          return if between.strip == ","
+
+          line_end = source.b.index("\n", option.location.end_offset) || source.bytesize
+          rest = source_between(option.location.end_offset, line_end).rstrip
+          rewriter.replace(from..(from + between.b.index(",")), rest)
+          line_start = rewriter.source_file.line_start(option.location.start_offset)
+          rewriter.remove(line_start...[line_end + 1, source.bytesize].min)
+        end
+
+        def source_between(from, to) = rewriter.source_file.source.byteslice(from...to)
+
         def correction_enabled?(safety)
           safety == :safe || (safety == :unsafe && config.apply_unsafe)
         end

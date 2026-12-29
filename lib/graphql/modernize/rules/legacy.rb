@@ -72,7 +72,7 @@ module GraphQL
           method_source = "def #{method_name}(**#{args})\n#{indent_body(body)}\nend"
           method_source = "\n#{method_source}" unless private_section?(context_for(node).class_node)
           add_offense(argument.location, message: "Move `resolve:` to the `#{method_name}` method") do |rw|
-            rw.remove_keyword_argument(node, :resolve)
+            remove_options(rw, node, arguments)
             rw.insert_into_body(context_for(node).class_node, method_source, position: :before_private)
           end
         end
@@ -451,15 +451,7 @@ module GraphQL
           end
 
           add_offense(arguments.first.location, message: "Remove the deleted `field:` and `function:` options") do |rw|
-            if arguments.length == keyword_hash.elements.length
-              if node.arguments.arguments.one? && !node.opening_loc
-                rw.remove(node.message_loc.end_offset...keyword_hash.location.end_offset)
-              else
-                rw.remove_list_element(node.arguments, keyword_hash)
-              end
-            else
-              rw.remove_list_elements(keyword_hash, arguments)
-            end
+            remove_options(rw, node, arguments)
           end
         end
       end

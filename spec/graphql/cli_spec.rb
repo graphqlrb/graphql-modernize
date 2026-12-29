@@ -163,7 +163,10 @@ RSpec.describe GraphQL::Modernize::CLI do
 
   it "applies unsafe corrections, a Ruby version, and an iteration limit from the options" do
     in_project("type.rb" => "class FindUser < GraphQL::Function\nend\n", "old.rb" => "record[key: 1] = 2\n",
-               "slow.rb" => legacy_field.sub("property: :name", "property: :name, field: nil, null: true")) do
+               "slow.rb" => legacy_field.sub("property: :name", <<~RUBY.chomp)) do
+                 property: :name, # why
+                   field: nil, function: nil, null: true
+               RUBY
       expect(invoke("run", "type.rb", "--only", "GQLM103", "--format", "diff", "--jobs", "1")).to eq([1, "", ""])
       status, output, = invoke("run", "type.rb", "--only", "GQLM103", "--unsafe", "--format", "diff", "--no-color")
       expect(status).to eq(0)

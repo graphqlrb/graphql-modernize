@@ -75,6 +75,11 @@
 - GQLM402 also removes `null: true` from the fields of mutations and
   subscriptions.
 - GQLM204 says to generate the base connection if the application has none.
+- Removing an option such as `null: true` no longer damages a call with a heredoc. If the option stood on the line that
+  opens the heredoc, its text was lost and the code after it could become part of the string. If it stood after the
+  terminator, the command stopped and changed no file.
+- Removing the last option of a call no longer stops the command if a comment is in front of the option and `do` after it.
+- Comments after a removed option stay. They can describe the next option.
 
 ## 0.1.0 - 2026-08-31
 
