@@ -52,11 +52,36 @@ RSpec.describe GraphQL::Modernize::Reporter do
   end
 
   it "reports lines and columns that start at 1 to GitHub" do
-    warnings = [["2,col=24,title=GQLM106", "Replace `property%3A` with `method%3A`"]] * 2
+    warnings = [["2,col=24,title=GQLM106", "Replace `property:` with `method:`"]] * 2
     warnings << ["3,col=3,title=GQLM000", "Unused suppression directive"]
 
     expect(described_class.render("github", findings))
       .to eq(warnings.map { |place, message| "::warning file=user.rb,line=#{place}::#{message}\n" }.join)
+  end
+
+  it "escapes the colons and commas of a path for GitHub, but only line ends and percent signs of a message" do
+    location = Prism.parse("a").value.location
+    offense = GraphQL::Modernize::Offense.new(rule_id: "GQLM106", location: location, message: "50%: a,\r\nb",
+                                              safety: :safe, path: "a:b,50%.rb", correctable: false)
+    file = GraphQL::Modernize::Application::FileResult.new(source_file: nil, rewritten: nil, offenses: [offense])
+
+    expect(described_class.render("github", result([file])))
+      .to eq("::warning file=a%3Ab%2C50%25.rb,line=1,col=1,title=GQLM106::50%25: a,%0D%0Ab\n")
+  end
+
+  it "counts columns in characters" do
+    file = file_result("user.rb", <<~RUBY)
+      class User < Types::BaseObject
+        field :name, String, description: "名前", property: :name
+      end
+    RUBY
+    reports = %w[text github json sarif].to_h { |format| [format, described_class.render(format, result([file]))] }
+
+    expect(reports["text"]).to start_with("user.rb:2:43: ")
+    expect(reports["github"]).to start_with("::warning file=user.rb,line=2,col=43,")
+    expect(JSON.parse(reports["json"]).dig("offenses", 0, "column")).to eq(43)
+    expect(JSON.parse(reports["sarif"]).dig("runs", 0)).to include("columnKind" => "unicodeCodePoints")
+    expect(reports["sarif"]).to include('"startColumn": 43')
   end
 
   it "reports every property of an offense as JSON" do

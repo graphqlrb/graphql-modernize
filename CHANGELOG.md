@@ -56,6 +56,9 @@
   recognized, so no rule checked those classes.
 - GQLM307 no longer takes a `use` in an endless method for the configuration of
   the schema, and keeps the indentation of a call that it moves.
+- Annotations of `--format github` show `property:` instead of `property%3A`.
+- Columns count characters instead of bytes, so they are right after text such as
+  `"名前"`.
 
 ## 0.1.0 - 2026-08-31
 

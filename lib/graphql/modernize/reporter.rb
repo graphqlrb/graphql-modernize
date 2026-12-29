@@ -31,7 +31,7 @@ module GraphQL
         offense_output = offenses.map do |offense|
           status = offense.corrected? ? " corrected" : ""
           conflict = offense.conflicting_rule_id ? " conflicts_with=#{offense.conflicting_rule_id}" : ""
-          "#{relative_path(offense.path)}:#{offense.location.start_line}:#{offense.location.start_column + 1}: " \
+          "#{relative_path(offense.path)}:#{offense.location.start_line}:#{column(offense)}: " \
             "[#{offense.rule_id}]#{status}#{conflict} #{offense.message}"
         end.join("\n")
         output << offense_output
@@ -52,8 +52,8 @@ module GraphQL
       def github(result)
         result.files.flat_map(&:offenses).map do |offense|
           message = escape(offense.message)
-          "::warning file=#{escape(relative_path(offense.path))},line=#{offense.location.start_line}," \
-            "col=#{offense.location.start_column + 1},title=#{offense.rule_id}::#{message}"
+          "::warning file=#{escape_property(relative_path(offense.path))},line=#{offense.location.start_line}," \
+            "col=#{column(offense)},title=#{offense.rule_id}::#{message}"
         end.join("\n") << (result.files.any? { |file| file.offenses.any? } ? "\n" : "")
       end
 
@@ -82,19 +82,24 @@ module GraphQL
             message: { text: offense.message },
             locations: [{ physicalLocation: {
               artifactLocation: { uri: uri(offense.path) },
-              region: { startLine: offense.location.start_line, startColumn: offense.location.start_column + 1 }
+              region: { startLine: offense.location.start_line, startColumn: column(offense) }
             } }]
           }
         end
         { version: "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-          runs: [{ tool: { driver: { name: "graphql-modernize", rules: rules } }, results: results }] }
+          runs: [{ tool: { driver: { name: "graphql-modernize", rules: rules } },
+                   columnKind: "unicodeCodePoints", results: results }] }
       end
 
       def offense_payload(offense)
         { rule_id: offense.rule_id, path: offense.path, line: offense.location.start_line,
-          column: offense.location.start_column + 1, message: offense.message, safety: offense.safety,
+          column: column(offense), message: offense.message, safety: offense.safety,
           correctable: offense.correctable?, corrected: offense.corrected?,
           conflicting_rule_id: offense.conflicting_rule_id }
+      end
+
+      def column(offense)
+        offense.location.start_character_column + 1
       end
 
       def relative_path(path)
@@ -108,7 +113,11 @@ module GraphQL
       end
 
       def escape(value)
-        value.to_s.gsub("%", "%25").gsub("\r", "%0D").gsub("\n", "%0A").gsub(":", "%3A").gsub(",", "%2C")
+        value.to_s.gsub("%", "%25").gsub("\r", "%0D").gsub("\n", "%0A")
+      end
+
+      def escape_property(value)
+        escape(value).gsub(":", "%3A").gsub(",", "%2C")
       end
     end
   end
