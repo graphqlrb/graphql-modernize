@@ -79,6 +79,7 @@
   opens the heredoc, its text was lost and the code after it could become part of the string. If it stood after the
   terminator, the command stopped and changed no file.
 - Removing the last option of a call no longer stops the command if a comment is in front of the option and `do` after it.
+- GQLM102 leaves a lambda on one line that opens a heredoc for manual migration. It stopped the command.
 - Comments after a removed option stay. They can describe the next option.
 
 ## 0.1.0 - 2026-08-31

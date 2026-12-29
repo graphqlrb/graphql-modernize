@@ -342,7 +342,8 @@ RSpec.describe "advanced migration rules" do
       "hash_key: :title, resolve: ->(obj, args, ctx) { obj.name }",
       "resolve: ->(obj, args, ctx) { super() }",
       "resolve: ->(obj, args, ctx) { next obj.name }",
-      "resolve: ->(obj, args, ctx) {\n      # keep this comment\n      obj.name\n    }"
+      "resolve: ->(obj, args, ctx) {\n      # keep this comment\n      obj.name\n    }",
+      "resolve: ->(obj, args, ctx) { obj.label(<<~TEXT) }\n    text\n  TEXT"
     ]
     detected.each do |option|
       code = "class UserType < Types::BaseObject\n  field :name, String, #{option}\nend\n"

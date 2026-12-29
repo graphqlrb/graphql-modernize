@@ -8,7 +8,7 @@ arguments as `args[:id]` or `args["id"]` becomes a method with `**args`. Only
 lowercase keys without underscores are converted: legacy `args` used the GraphQL
 name (`args[:userId]`), while a method receives the Ruby name (`args[:user_id]`).
 Other uses of `args`, literal keys read from other values than `args` and `ctx`,
-string literals that span lines, captured locals, nested blocks, bare calls,
+string literals that span lines, heredocs in a lambda on one line, captured locals, nested blocks, bare calls,
 dynamic field names, and method-name collisions are reported as manual because
 an automatic rewrite could change their meaning. Static declarations made with
 `attr`, `alias`, or `define_method` also count as existing methods. Duplicate

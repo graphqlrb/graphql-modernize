@@ -125,7 +125,7 @@ module GraphQL
             (child.is_a?(Prism::LocalVariableTargetNode) || child.class.name.end_with?("WriteNode"))
           end
           return false if nodes.grep(Prism::LocalVariableReadNode).any? { |read| read.depth.positive? }
-          return false if nodes.any? { |child| indentation_sensitive?(child) }
+          return false if nodes.any? { |child| indentation_sensitive?(child) || text_outside?(child, body) }
           return false unless convertible_args?(nodes, names)
           return false if nodes.grep(Prism::CallNode).any? { |call| call.receiver.nil? }
 
@@ -139,6 +139,11 @@ module GraphQL
           return false unless opening
 
           opening.start_with?("<<") ? !opening.start_with?("<<~") : node.location.start_line != node.location.end_line
+        end
+
+        # The text of a heredoc that a lambda on one line opens is after the call.
+        def text_outside?(node, body)
+          node.respond_to?(:closing_loc) && node.closing_loc && node.closing_loc.end_offset > body.location.end_offset
         end
 
         # Legacy args used the GraphQL name ("itemName") as the key, and keywords use the Ruby name (:item_name).
