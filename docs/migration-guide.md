@@ -12,7 +12,8 @@
 
 ## 2.3 to 2.6
 
-1. Remove obsolete execution and pagination settings with the safe rules.
+1. Remove obsolete execution, pagination, and tracing settings with the safe
+   rules, and move the hooks reported by GQLM315 to trace modules.
 2. Review type-index consumers reported by GQLM308.
 3. Run GQLM307 by itself. Keep `migration_errors: true` while comparing Warden
    and Visibility, then remove that option after the differences are resolved.

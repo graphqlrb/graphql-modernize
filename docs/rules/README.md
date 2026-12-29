@@ -30,6 +30,10 @@
 | [GQLM311](GQLM311.md) | manual | conflicting return types |
 | [GQLM312](GQLM312.md) | manual | conflicting fields |
 | [GQLM313](GQLM313.md) | manual | invalid variable usages |
+| [GQLM314](GQLM314.md) | safe | tracing plugins |
+| [GQLM315](GQLM315.md) | manual | `tracer` and `instrument` |
+| [GQLM316](GQLM316.md) | manual | execution strategies |
+| [GQLM317](GQLM317.md) | manual | nonblocking Dataloader |
 | [GQLM401](GQLM401.md) | safe, opt-in | redundant required |
 | [GQLM402](GQLM402.md) | safe, opt-in | redundant null |
 | [GQLM501](GQLM501.md) | manual | complexity mode |

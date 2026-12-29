@@ -780,11 +780,13 @@ RSpec.describe "advanced migration rules" do
     expect(offenses.map { |offense| offense.location.slice[/\w+Schema/] }).to eq(["OldSchema"])
   end
 
-  it "reports error_bubbling only where a schema turns it on" do
+  it "reports error_bubbling only where a schema sets it" do
     code = <<~RUBY
       class AppSchema < GraphQL::Schema
         error_bubbling true
         error_bubbling false
+        error_bubbling
+        error_bubbling setting
       end
       class UserType < Types::BaseObject
         error_bubbling true
@@ -792,8 +794,93 @@ RSpec.describe "advanced migration rules" do
     RUBY
     offenses, rewriter = run_rule(GraphQL::Modernize::Rules::ErrorBubbling, code)
 
-    expect(offenses.map { |offense| [offense.safety, offense.location.start_line] }).to eq([[:manual, 2]])
+    expect(offenses.map { |offense| [offense.safety, offense.location.start_line] }).to eq([[:manual, 2], [:manual, 3]])
+    expect(offenses.map(&:message)).to match([/without a replacement/, /is the default/])
     expect(rewriter.rewrite).to eq(code)
+  end
+
+  it "replaces tracing plugins with their trace modules" do
+    before = <<~RUBY
+      class AppSchema < GraphQL::Schema
+        use GraphQL::Tracing::DataDogTracing, service: "api" # APM
+        use(::GraphQL::Tracing::AppOpticsTracing) if apm?
+      end
+    RUBY
+    after = <<~RUBY
+      class AppSchema < GraphQL::Schema
+        trace_with GraphQL::Tracing::DataDogTrace, service: "api" # APM
+        trace_with(::GraphQL::Tracing::AppOpticsTrace) if apm?
+      end
+    RUBY
+    expect_correction(GraphQL::Modernize::Rules::TracingPlugins, before, after)
+  end
+
+  it "leaves other tracing plugins alone" do
+    code = <<~RUBY
+      class AppSchema < GraphQL::Schema
+        use GraphQL::Tracing::ScoutTracing, legacy_tracing: true
+        use GraphQL::Tracing::ScoutTracing, **options
+        use GraphQL::Tracing::ScoutTracingX
+        use GraphQL::Tracing::NotificationsTracing
+        use App::GraphQL::Tracing::ScoutTracing
+        use
+      end
+      class UserType < Types::BaseObject
+        use GraphQL::Tracing::ScoutTracing
+      end
+    RUBY
+    offenses, rewriter = run_rule(GraphQL::Modernize::Rules::TracingPlugins, code)
+
+    expect(offenses.map { |offense| [offense.safety, offense.location.start_line] }).to eq([[:manual, 2], [:manual, 3]])
+    expect(offenses.first.message).to include("`trace_with GraphQL::Tracing::ScoutTrace`")
+    expect(rewriter.rewrite).to eq(code)
+  end
+
+  it "reports deprecated calls that configure a schema" do
+    code = <<~RUBY
+      class AppSchema < GraphQL::Schema
+        tracer AppTracer
+        instrument :query, Timer.new
+        mutation_execution_strategy GraphQL::Execution::Interpreter
+        query_execution_strategy
+        def self.report = instrument(:query, Timer.new)
+      end
+      AppSchema.instrument(:multiplex, Timer.new)
+      AppSchema.subscription_execution_strategy(Custom)
+      AppSchema.query_execution_strategy.new
+      ActiveSupport::Notifications.instrument("event") { tracer(1) }
+      class UserType < Types::BaseObject
+        tracer AppTracer
+        query_execution_strategy Custom
+      end
+    RUBY
+    rules = GraphQL::Modernize::Rules
+    found = [rules::LegacyTracers, rules::ExecutionStrategies].map do |rule|
+      run_rule(rule, code).first.map { |offense| [offense.location.start_line, offense.message[/`\w+` is deprecated/]] }
+    end
+
+    expect(found).to eq([[[2, "`tracer` is deprecated"], [3, "`instrument` is deprecated"],
+                          [8, "`instrument` is deprecated"]],
+                         [[4, "`mutation_execution_strategy` is deprecated"],
+                          [9, "`subscription_execution_strategy` is deprecated"]]])
+  end
+
+  it "reports the nonblocking option of Dataloader" do
+    code = <<~RUBY
+      class AppSchema < GraphQL::Schema
+        use GraphQL::Dataloader, nonblocking: true
+        use ::GraphQL::Dataloader, fiber_limit: 5, nonblocking: async?
+        use GraphQL::Dataloader, nonblocking: false
+        use GraphQL::Dataloader, fiber_limit: 5
+        use GraphQL::Dataloader::AsyncDataloader, nonblocking: true
+      end
+      class UserType < Types::BaseObject
+        use GraphQL::Dataloader, nonblocking: true
+      end
+    RUBY
+    offenses, = run_rule(GraphQL::Modernize::Rules::NonblockingDataloader, code)
+
+    expect(offenses.map { |offense| [offense.safety, offense.location.start_line] }).to eq([[:manual, 2], [:manual, 3]])
   end
 
   it "reports connections that inherit from the class of GraphQL-Ruby" do

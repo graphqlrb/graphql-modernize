@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- GQLM314 replaces `use GraphQL::Tracing::DataDogTracing` and six other tracing
+  plugins with `trace_with` and the trace module.
+- GQLM315, GQLM316 and GQLM317 report `tracer`, `instrument`, the
+  `..._execution_strategy` settings, and the `nonblocking: true` option of
+  Dataloader. GraphQL-Ruby logs a deprecation warning for each of them, but
+  nothing reported them.
+- GQLM304 reports `error_bubbling(false)` too, which logs the same warning as
+  `error_bubbling(true)`.
 - Start one process per job instead of one per file, and stop converting class
   names for each node and rule. A project with 4,243 Ruby files takes 5 seconds
   instead of 173 with the default number of jobs on a machine with 12 cores.

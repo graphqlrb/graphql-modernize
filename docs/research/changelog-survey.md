@@ -22,7 +22,7 @@ the historical official upgrader, rubocop-graphql's cop list, and astel 0.2.0.
 | GQLM301 Interpreter plugin | default since 1.12 | yes | remove line | safe |
 | GQLM302 Analysis::AST plugin | default since 1.12 | yes | remove line | safe |
 | GQLM303 Connections plugin | default since 1.12 | yes | remove line | safe |
-| GQLM304 `error_bubbling(true)` | deprecated 2.2.7 | yes | guidance only | manual |
+| GQLM304 `error_bubbling` | deprecated 2.2.7 | yes | guidance only | manual |
 | GQLM305 bidirectional pagination setting | deprecated 1.13.10 | yes | remove line | safe |
 | GQLM306 default nodes setting | deprecated 1.13.10 | yes | remove line | safe |
 | GQLM307 custom `visible?` without visibility plugin | required since 2.4.0 | project scan | insert plugin | unsafe |
@@ -31,6 +31,10 @@ the historical official upgrader, rubocop-graphql's cop list, and astel 0.2.0.
 | GQLM311 conflicting return types | deprecated behavior 2.5.3 | schema scan | guidance only | manual |
 | GQLM312 conflicting fields | deprecated behavior 2.6.13 | schema scan | guidance only | manual |
 | GQLM313 invalid variable usages | deprecated behavior 2.6.13 | schema scan | guidance only | manual |
+| GQLM314 tracing plugins | deprecated 2.2.6 | yes | `trace_with` with the trace module | safe |
+| GQLM315 `instrument` and `tracer` | deprecated 2.2.6 and 2.3.0 | yes | guidance only | manual |
+| GQLM316 execution strategies | deprecated 2.2.12 | yes | guidance only | manual |
+| GQLM317 `nonblocking: true` | replaced 2.2.0 | yes | guidance only | manual |
 | GQLM401 `required: true` | default since 1.13.0 | yes | remove option | safe, opt-in |
 | GQLM402 `null: true` | default since 1.13.0 | yes | remove option | safe, opt-in |
 | GQLM501 complexity cost mode | migration support 2.5.3 | schema scan | guidance only | manual |

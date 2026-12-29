@@ -61,15 +61,20 @@ module GraphQL
       end
 
       class ErrorBubbling < Base
-        rule id: "GQLM304", safety: :manual, summary: "Review error_bubbling(true)",
+        rule id: "GQLM304", safety: :manual, summary: "Remove `error_bubbling`",
              since: "2.2.7", docs: "docs/rules/GQLM304.md"
         node_pattern :call_node, "(call_node receiver: nil name: :error_bubbling)"
 
         def on_match(node, _captures)
           return unless inside?(node, :schema)
-          return unless node.arguments&.arguments&.first.is_a?(Prism::TrueNode)
 
-          add_offense(node.location, message: "`error_bubbling(true)` is deprecated without a replacement")
+          case node.arguments&.arguments&.first
+          when Prism::TrueNode
+            add_offense(node.location, message: "`error_bubbling(true)` is deprecated without a replacement")
+          when Prism::FalseNode
+            add_offense(node.location, message: "Remove the deprecated `error_bubbling(false)`, which is the default " \
+                                                "unless a parent schema sets it to `true`")
+          end
         end
       end
 
@@ -249,6 +254,87 @@ module GraphQL
         rule id: "GQLM313", safety: :manual, summary: "Choose a migration policy for invalid variable usages",
              since: "2.6.13", docs: "docs/rules/GQLM313.md"
         node_pattern :class_node, "(class_node)"
+      end
+
+      class TracingPlugins < Base
+        # Those for which `use` itself calls `trace_with` with the module.
+        PLUGIN = /\AGraphQL::Tracing::(AppOptics|Appsignal|DataDog|NewRelic|Prometheus|Scout|Statsd)Tracing\z/
+        rule id: "GQLM314", safety: :safe, summary: "Replace tracing plugins with `trace_with`",
+             since: "2.2.6", docs: "docs/rules/GQLM314.md"
+        node_pattern :call_node, "(call_node receiver: nil name: :use)"
+
+        def on_match(node, _captures)
+          plugin = node.arguments&.arguments&.first
+          return unless inside?(node, :schema) && (platform = constant_source(plugin)&.[](PLUGIN, 1))
+
+          trace = "GraphQL::Tracing::#{platform}Trace"
+          message = "Use `trace_with #{trace}` instead of the deprecated plugin"
+          if keyword_arguments(node, :legacy_tracing).any? || dynamic_keyword_arguments?(node)
+            return add_offense(node.location, safety: :manual, message: message)
+          end
+
+          add_offense(node.location, message: message) do |rw|
+            rw.replace(node.message_loc, "trace_with")
+            replace_constant(rw, plugin, trace)
+          end
+        end
+      end
+
+      module DeprecatedSchemaCall
+        private
+
+        # A call with an argument that configures a schema, in its class or from elsewhere.
+        def configures_schema?(node)
+          return false unless node.arguments
+          return inside?(node, :schema) if node.receiver.nil?
+
+          hierarchy.resolve_kind(node.receiver.location.slice) == :schema
+        end
+      end
+
+      class LegacyTracers < Base
+        include DeprecatedSchemaCall
+
+        rule id: "GQLM315", safety: :manual, summary: "Replace `tracer` and `instrument` with trace modules",
+             since: "2.2.6", docs: "docs/rules/GQLM315.md"
+        node_pattern :call_node, "(call_node)"
+
+        def on_match(node, _captures)
+          return unless %i[tracer instrument].include?(node.name) && configures_schema?(node)
+
+          add_offense(node.location, message: "Move the hooks to a module and pass it to `trace_with`; " \
+                                              "`#{node.name}` is deprecated")
+        end
+      end
+
+      class ExecutionStrategies < Base
+        include DeprecatedSchemaCall
+
+        NAMES = %i[query_execution_strategy mutation_execution_strategy subscription_execution_strategy].freeze
+        rule id: "GQLM316", safety: :manual, summary: "Remove custom execution strategies",
+             since: "2.2.12", docs: "docs/rules/GQLM316.md"
+        node_pattern :call_node, "(call_node)"
+
+        def on_match(node, _captures)
+          return unless NAMES.include?(node.name) && configures_schema?(node)
+
+          add_offense(node.location, message: "`#{node.name}` is deprecated without a replacement")
+        end
+      end
+
+      class NonblockingDataloader < Base
+        rule id: "GQLM317", safety: :manual, summary: "Replace the nonblocking Dataloader with AsyncDataloader",
+             since: "2.2.0", docs: "docs/rules/GQLM317.md"
+        node_pattern :call_node, "(call_node receiver: nil name: :use)"
+
+        def on_match(node, _captures)
+          return unless inside?(node, :schema)
+          return unless constant_source(node.arguments&.arguments&.first) == "GraphQL::Dataloader"
+          return if keyword_arguments(node, :nonblocking).none? { |option| !option.value.is_a?(Prism::FalseNode) }
+
+          add_offense(node.location, message: "Add the `async` gem and use `GraphQL::Dataloader::AsyncDataloader`; " \
+                                              "`nonblocking: true` is deprecated")
+        end
       end
     end
   end
